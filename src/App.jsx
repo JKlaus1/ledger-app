@@ -13,6 +13,7 @@ import Insights from './components/Insights';
 import ProductForm from './components/ProductForm';
 import LogForm from './components/LogForm';
 import WearForm from './components/WearForm';
+import EditWearForm from './components/EditWearForm';
 import TakeOffForm from './components/TakeOffForm';
 import MoveForm from './components/MoveForm';
 import RestockForm from './components/RestockForm';
@@ -71,6 +72,7 @@ export default function App() {
 
   // Wetting tracking modal — holds the wear-session log being edited
   const [wettingEntry, setWettingEntry] = useState(null);
+  const [editWearEntry, setEditWearEntry] = useState(null);
 
   // Note log modal
   const [noteFormOpen, setNoteFormOpen] = useState(false);
@@ -267,6 +269,16 @@ export default function App() {
     const updated = { ...target, wettings };
     await saveLog(updated);
     setLogs((prev) => prev.map((l) => (l.id === logId ? updated : l)));
+  };
+
+  // Save edits to the diaper that's on right now (put-on time, period,
+  // booster, context, notes). No stock movement — product/location aren't
+  // editable here, so nothing to reconcile.
+  const handleSaveEditWear = async (updatedEntry) => {
+    await saveLog(updatedEntry);
+    setLogs((prev) => prev.map((l) => (l.id === updatedEntry.id ? updatedEntry : l)));
+    setEditWearEntry(null);
+    setToastMsg('Updated');
   };
 
   // === Save handlers ===
@@ -556,6 +568,7 @@ export default function App() {
             onTakeOff={(entry) => openTakeOff(entry, 'none')}
             onUndoWear={handleCancelWear}
             onLogWetting={(entry) => setWettingEntry(entry)}
+            onEditWear={(entry) => setEditWearEntry(entry)}
             onRestock={(p) => setRestockProduct(p)}
             onMove={openMoveForm}
             onAddNote={openNoteForm}
@@ -654,6 +667,15 @@ export default function App() {
         products={products}
         locations={locations}
         defaultProductId={wearDefaultProduct}
+      />
+
+      <EditWearForm
+        open={!!editWearEntry}
+        onClose={() => setEditWearEntry(null)}
+        onSave={handleSaveEditWear}
+        entry={editWearEntry ? (logs.find((l) => l.id === editWearEntry.id) || editWearEntry) : null}
+        product={editWearEntry ? products.find((p) => p.id === editWearEntry.productId) : null}
+        location={editWearEntry ? locations.find((l) => l.id === editWearEntry.locationId) : null}
       />
 
       <TakeOffForm

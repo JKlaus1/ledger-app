@@ -1,5 +1,5 @@
 import React, { useMemo, useState, useEffect } from 'react';
-import { Plus, ChevronRight, Sun, Moon, ArrowRight, Repeat, X, Clock, Droplets, StickyNote, GlassWater, Toilet } from 'lucide-react';
+import { Plus, ChevronRight, Sun, Moon, ArrowRight, Repeat, X, Clock, Droplets, StickyNote, GlassWater, Toilet, Pencil } from 'lucide-react';
 import { ProductThumb, Eyebrow, SectionHeader, Pill } from './Common';
 import { LocationIcon } from './LocationManager';
 import { WettingSummary } from './WettingForm';
@@ -13,7 +13,7 @@ import { isWearLog } from '../lib/session';
 export default function Dashboard({
   products, logs, locations, thumbs, activeWear,
   onAddProduct, onAddLocation,
-  onPutOn, onChangeOut, onTakeOff, onUndoWear, onLogWetting,
+  onPutOn, onChangeOut, onTakeOff, onUndoWear, onLogWetting, onEditWear,
   onRestock, onMove, onAddNote, onAddDrink, onAddToilet, onPhotoTap,
 }) {
   const today = new Date();
@@ -193,6 +193,14 @@ export default function Dashboard({
                   </div>
                   <WettingSummary log={activeWear} compact style={{ marginTop: 6, fontSize: 12.5 }} />
                 </div>
+                <button
+                  className="btn-icon"
+                  onClick={() => onEditWear(activeWear)}
+                  aria-label="Edit what you're wearing"
+                  style={{ alignSelf: 'flex-start', flexShrink: 0 }}
+                >
+                  <Pencil size={15} />
+                </button>
               </div>
 
               {/* Log a wetting on the diaper that's on right now */}
