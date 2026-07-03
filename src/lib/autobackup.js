@@ -7,7 +7,9 @@
 //
 // A successful auto-backup updates the shared 'lastBackupAt' kv key — the
 // same one the manual export sets — so the 14-day backup nag stays quiet
-// while this is working, and both paths report through one status line.
+// while this is working, and both paths report through one status line. It
+// also stamps 'lastBackupKind' ('auto') so Settings can name which kind of
+// backup the date refers to.
 //
 // Config lives in kv (on-device only, never in the repo):
 //   autoBackupConfig    { enabled, token }
@@ -82,6 +84,7 @@ export const runAutoBackup = async ({ force = false } = {}) => {
     }
     const at = Date.now();
     try { await kvSet('lastBackupAt', at); } catch { /* ignore */ }
+    try { await kvSet('lastBackupKind', 'auto'); } catch { /* ignore */ }
     try { await kvSet(ERROR_KEY, null); } catch { /* ignore */ }
     return { ok: true, at };
   } catch (e) {

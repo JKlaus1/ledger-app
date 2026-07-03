@@ -44,6 +44,7 @@ export default function App() {
 
   // Backup reminder
   const [lastBackupAt, setLastBackupAt] = useState(null);
+  const [lastBackupKind, setLastBackupKind] = useState(null);
   const [drinkPresets, setDrinkPresets] = useState(DEFAULT_DRINK_PRESETS);
   const [backupDismissed, setBackupDismissed] = useState(false);
 
@@ -108,6 +109,7 @@ export default function App() {
       setLogs(lg || []);
       setThumbs(th || {});
       try { setLastBackupAt(await kvGet('lastBackupAt')); } catch { /* ignore */ }
+      try { setLastBackupKind(await kvGet('lastBackupKind')); } catch { /* ignore */ }
       try { setDrinkPresets(normalizeDrinkPresets(await kvGet('drinkSizePresets'))); } catch { /* ignore */ }
     } catch (e) {
       console.error('Load failed', e);
@@ -126,7 +128,7 @@ export default function App() {
     let cancelled = false;
     const tick = async () => {
       const res = await runAutoBackup();
-      if (!cancelled && res?.ok && res.at) setLastBackupAt(res.at);
+      if (!cancelled && res?.ok && res.at) { setLastBackupAt(res.at); setLastBackupKind('auto'); }
     };
     const first = setTimeout(tick, 8000);
     const iv = setInterval(tick, 60 * 60 * 1000);
@@ -732,7 +734,8 @@ export default function App() {
         onDataChanged={loadAll}
         onShowToast={setToastMsg}
         lastBackupAt={lastBackupAt}
-        onBackedUp={(ts) => { setLastBackupAt(ts); setBackupDismissed(true); }}
+        lastBackupKind={lastBackupKind}
+        onBackedUp={(ts, kind) => { setLastBackupAt(ts); setLastBackupKind(kind || null); setBackupDismissed(true); }}
         drinkPresets={drinkPresets}
         onSaveDrinkPresets={setDrinkPresets}
       />

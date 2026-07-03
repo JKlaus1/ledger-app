@@ -11,7 +11,7 @@ import {
 
 export default function Settings({
   open, onClose, onOpenLocations, onDataChanged, onShowToast,
-  lastBackupAt, onBackedUp, drinkPresets, onSaveDrinkPresets,
+  lastBackupAt, lastBackupKind, onBackedUp, drinkPresets, onSaveDrinkPresets,
 }) {
   const fileRef = useRef(null);
   const [confirmClear, setConfirmClear] = useState(false);
@@ -53,7 +53,7 @@ export default function Settings({
     setAutoBusy(false);
     if (res.ok) {
       setAutoErr(null);
-      onBackedUp?.(res.at);
+      onBackedUp?.(res.at, 'auto');
       onShowToast?.('Backed up to server');
     } else if (res.skipped) {
       onShowToast?.('Turn it on and enter the token first');
@@ -89,7 +89,8 @@ export default function Settings({
       URL.revokeObjectURL(url);
       const now = Date.now();
       try { await kvSet('lastBackupAt', now); } catch {}
-      onBackedUp?.(now);
+      try { await kvSet('lastBackupKind', 'manual'); } catch {}
+      onBackedUp?.(now, 'manual');
       onShowToast?.('Backup downloaded');
     } catch (e) {
       onShowToast?.('Export failed');
@@ -168,7 +169,7 @@ export default function Settings({
           </p>
           <div style={{ fontSize: 12, color: lastBackupAt ? 'var(--ink-mute)' : 'var(--accent)', fontStyle: 'italic' }}>
             {lastBackupAt
-              ? `Last backed up ${formatDate(lastBackupAt, { year: true })}.`
+              ? `Last backed up ${formatDate(lastBackupAt, { year: true })}${lastBackupKind === 'auto' ? ' (auto)' : lastBackupKind === 'manual' ? ' (manual export)' : ''}.`
               : 'No backup yet on this device.'}
           </div>
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
