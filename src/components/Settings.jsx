@@ -88,26 +88,48 @@ export default function Settings({
   const [migBusy, setMigBusy] = useState(false);
   const [manualTarget, setManualTarget] = useState(null);
 
-  // The library-owned fields to copy onto a product on link (print/stock/etc.
-  // deliberately excluded — they stay the user's).
-  const canonicalPatch = (brand, model, product) => ({
-    brand,
-    name: model.name,
-    type: model.type,
-    absorbency: model.absorbency,
-    backing: model.backing,
-    tabs: model.tabs,
-    catalogId: catalogIdFor(model, product.print),
-  });
+  // A colour/print that just repeats the model name is redundant — it comes
+  // from print-is-its-own-model entries (LittleForBig, Rearz, Tykables prints)
+  // where the print IS the model. Dropping it stops the label reading
+  // "Brand Name · Name". Real colour variants (e.g. ABDry · White) are kept.
+  const cleanPrint = (model, print) => {
+    const p = (print || '').trim();
+    if (p && p.toLowerCase() === (model.name || '').trim().toLowerCase()) return '';
+    return print || '';
+  };
 
-  const needsAlign = (brand, model, p) =>
-    p.brand !== brand ||
-    p.name !== model.name ||
-    p.type !== model.type ||
-    p.absorbency !== model.absorbency ||
-    p.backing !== model.backing ||
-    p.tabs !== model.tabs ||
-    p.catalogId !== catalogIdFor(model, p.print);
+  // The library-owned fields to copy onto a product on link. print is tidied
+  // (see cleanPrint); stock, cost, location, grouping, size and notes stay the
+  // user's and are never touched here.
+  const canonicalPatch = (brand, model, product) => {
+    const print = cleanPrint(model, product.print);
+    return {
+      brand,
+      name: model.name,
+      type: model.type,
+      absorbency: model.absorbency,
+      backing: model.backing,
+      tabs: model.tabs,
+      print,
+      catalogId: catalogIdFor(model, print),
+    };
+  };
+
+  // A product needs aligning if applying the canonical patch would change any
+  // library-owned field (brand/name/specs/print/catalogId).
+  const needsAlign = (brand, model, p) => {
+    const patch = canonicalPatch(brand, model, p);
+    return (
+      p.brand !== patch.brand ||
+      p.name !== patch.name ||
+      p.type !== patch.type ||
+      p.absorbency !== patch.absorbency ||
+      p.backing !== patch.backing ||
+      p.tabs !== patch.tabs ||
+      (p.print || '') !== (patch.print || '') ||
+      (p.catalogId || null) !== (patch.catalogId || null)
+    );
+  };
 
   const scanProducts = async () => {
     const products = await getAllProducts();
@@ -192,6 +214,11 @@ export default function Settings({
     setManualTarget(null);
     if (!p) return;
     try {
+      let print = prefill.print || p.print || '';
+      // Drop a print that just repeats the model name (see cleanPrint).
+      if (print.trim().toLowerCase() === (prefill.name || '').trim().toLowerCase()) {
+        print = '';
+      }
       await saveProduct({
         ...p,
         brand: prefill.brand,
@@ -200,7 +227,7 @@ export default function Settings({
         absorbency: prefill.absorbency,
         backing: prefill.backing,
         tabs: prefill.tabs,
-        print: prefill.print || p.print || '',
+        print,
         catalogId: prefill.catalogId,
       });
       onShowToast?.('Linked to library');
@@ -288,7 +315,7 @@ export default function Settings({
             textAlign: 'center', fontSize: 12, color: 'var(--ink-mute)',
             padding: '2px 0 4px',
           }}>
-            Ledger · build 2026-07-06.8
+            Ledger · build 2026-07-06.9
           </div>
 
           <button
@@ -463,7 +490,7 @@ export default function Settings({
             {migRows.length > 0 && (
               <div style={{ display: 'grid', gap: 10 }}>
                 <p style={{ fontSize: 13, color: 'var(--ink-soft)', margin: 0 }}>
-                  These match a library entry. Confirm the ones to update — each adopts the library's name and specs; your stock, cost, colour, location, grouping and notes stay as they are.
+                  These match a library entry. Confirm the ones to update — each adopts the library's name and specs, and any label that repeats the name twice (like a print shown as both name and colour) is tidied. Your stock, cost, location, grouping and notes stay as they are.
                 </p>
                 {migRows.map((r) => (
                   <button
