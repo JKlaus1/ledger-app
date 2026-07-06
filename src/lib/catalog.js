@@ -97,7 +97,7 @@ export const CATALOG = [
         name: 'GoSupreme',
         type: 'pullup', absorbency: 'overnight', backing: 'cloth', tabs: 'tearaway',
         sizes: ['XS', 'S', 'M', 'L', 'XL', '2XL', '3XL'],
-        variants: ['White', 'Black'],
+        variants: ['White', 'Black', 'Pink'],
         info: '8-hr overnight pull-on · tear-away sides',
       },
       {
@@ -1192,6 +1192,516 @@ export const CATALOG = [
       },
     ],
   },
+  {
+    brand: 'TENA',
+    models: [
+      {
+        id: 'tena-proskin-super',
+        name: 'ProSkin Super Briefs',
+        type: 'brief', absorbency: 'heavy', backing: 'cloth', tabs: 'taped',
+        sizes: ['M', 'L', 'XL'],
+        variants: [],
+        info: 'Breathable brief · adjustable hook tabs · day/night',
+      },
+      {
+        id: 'tena-proskin-ultra',
+        name: 'ProSkin Ultra Briefs',
+        type: 'brief', absorbency: 'overnight', backing: 'cloth', tabs: 'taped',
+        sizes: ['M', 'L', 'XL'],
+        variants: [],
+        info: 'Most absorbent ProSkin brief · breathable · hook tabs',
+      },
+      {
+        id: 'tena-stretch-super',
+        name: 'ProSkin Stretch Super Briefs',
+        type: 'brief', absorbency: 'heavy', backing: 'cloth', tabs: 'taped',
+        sizes: ['M', 'L', 'XL', '3XL'],
+        variants: [],
+        info: 'Stretch-side breathable brief · full-length hook tabs',
+      },
+      {
+        id: 'tena-stretch-ultra',
+        name: 'ProSkin Stretch Ultra Briefs',
+        type: 'brief', absorbency: 'overnight', backing: 'cloth', tabs: 'taped',
+        sizes: ['M', 'L', 'XL', '2XL'],
+        variants: [],
+        info: 'Stretch-side · extra-heavy · breathable · hook tabs',
+      },
+      {
+        id: 'tena-stretch-night',
+        name: 'ProSkin Overnight Stretch Briefs',
+        type: 'brief', absorbency: 'overnight', backing: 'cloth', tabs: 'taped',
+        sizes: ['M', 'L', 'XL', '2XL'],
+        variants: [],
+        info: 'Overnight stretch brief · lie-down protection',
+      },
+      {
+        id: 'tena-proskin-plus-underwear',
+        name: 'ProSkin Plus Underwear',
+        type: 'pullup', absorbency: 'moderate', backing: 'cloth', tabs: 'tearaway',
+        sizes: ['S', 'M', 'L', 'XL'],
+        variants: [],
+        info: 'Breathable pull-on · moderate/heavy · tear-away sides',
+      },
+      {
+        id: 'tena-men-underwear',
+        name: 'ProSkin Underwear for Men',
+        type: 'pullup', absorbency: 'heavy', backing: 'cloth', tabs: 'tearaway',
+        sizes: ['S', 'M', 'L', 'XL'],
+        variants: [],
+        info: "Men's pull-on · gray · maximum · tear-away sides",
+      },
+      {
+        id: 'tena-overnight-women',
+        name: 'Sensitive Care Overnight Underwear for Women',
+        type: 'pullup', absorbency: 'overnight', backing: 'cloth', tabs: 'tearaway',
+        sizes: ['S', 'M', 'L', 'XL'],
+        variants: [],
+        info: "Women's overnight pull-on · better fit · tear-away sides",
+      },
+    ],
+  },
+  {
+    brand: 'Attends',
+    models: [
+      {
+        id: 'att-advanced',
+        name: 'Advanced Briefs',
+        type: 'brief', absorbency: 'heavy', backing: 'cloth', tabs: 'taped',
+        sizes: ['M', 'L', 'XL'],
+        variants: [],
+        info: 'DermaDry core · breathable side panels · SecureGrip tabs',
+      },
+      {
+        id: 'att-stretch',
+        name: 'Stretch Briefs',
+        type: 'brief', absorbency: 'overnight', backing: 'cloth', tabs: 'taped',
+        sizes: ['M', 'L', 'XL'],
+        variants: [],
+        info: 'Ultimate absorbency · breathable stretch panels · SecureGrip tabs',
+      },
+      {
+        id: 'att-premier',
+        name: 'Premier Briefs',
+        type: 'brief', absorbency: 'overnight', backing: 'cloth', tabs: 'taped',
+        sizes: ['M', 'L', 'XL', '2XL'],
+        variants: [],
+        info: 'SmartCool 100% breathable · Dry-Lock core · overnight',
+      },
+      {
+        id: 'att-underwear',
+        name: 'Advanced Protective Underwear',
+        type: 'pullup', absorbency: 'heavy', backing: 'cloth', tabs: 'tearaway',
+        sizes: ['S', 'M', 'L', 'XL', '2XL'],
+        variants: [],
+        info: 'Pull-on · low-profile · tear-away sides',
+      },
+      {
+        id: 'att-premier-underwear',
+        name: 'Premier Protective Underwear',
+        type: 'pullup', absorbency: 'overnight', backing: 'cloth', tabs: 'tearaway',
+        sizes: ['S', 'M', 'L', 'XL'],
+        variants: [],
+        info: 'SmartCool breathable pull-on · Dry-Lock core · tear-away sides',
+      },
+    ],
+  },
+  {
+    brand: 'Depend',
+    models: [
+      {
+        id: 'dep-fresh-men',
+        name: 'Fresh Protection Underwear for Men',
+        type: 'pullup', absorbency: 'heavy', backing: 'cloth', tabs: 'tearaway',
+        sizes: ['S', 'M', 'L', 'XL', '2XL'],
+        variants: [],
+        info: 'Maximum · gray · DryShield core · tear-away sides',
+      },
+      {
+        id: 'dep-fresh-women',
+        name: 'Fresh Protection Underwear for Women',
+        type: 'pullup', absorbency: 'heavy', backing: 'cloth', tabs: 'tearaway',
+        sizes: ['S', 'M', 'L', 'XL', '2XL'],
+        variants: [],
+        info: 'Maximum · blush · DryShield core · tear-away sides',
+      },
+      {
+        id: 'dep-fitflex-men',
+        name: 'FIT-FLEX Underwear for Men',
+        type: 'pullup', absorbency: 'heavy', backing: 'cloth', tabs: 'tearaway',
+        sizes: ['S', 'M', 'L', 'XL', '2XL'],
+        variants: [],
+        info: 'Maximum · gray · form-fitting · tear-away sides',
+      },
+      {
+        id: 'dep-fitflex-women',
+        name: 'FIT-FLEX Underwear for Women',
+        type: 'pullup', absorbency: 'heavy', backing: 'cloth', tabs: 'tearaway',
+        sizes: ['S', 'M', 'L', 'XL', '2XL'],
+        variants: [],
+        info: 'Maximum · blush · form-fitting · tear-away sides',
+      },
+      {
+        id: 'dep-night-men',
+        name: 'Night Defense Underwear for Men',
+        type: 'pullup', absorbency: 'overnight', backing: 'cloth', tabs: 'tearaway',
+        sizes: ['S', 'M', 'L', 'XL'],
+        variants: [],
+        info: 'Overnight · gray · reinforced core · tear-away sides',
+      },
+      {
+        id: 'dep-night-women',
+        name: 'Night Defense Underwear for Women',
+        type: 'pullup', absorbency: 'overnight', backing: 'cloth', tabs: 'tearaway',
+        sizes: ['S', 'M', 'L', 'XL'],
+        variants: [],
+        info: 'Overnight · blush · reinforced core · tear-away sides',
+      },
+      {
+        id: 'dep-realfit-men',
+        name: 'Real Fit Underwear for Men',
+        type: 'pullup', absorbency: 'moderate', backing: 'cloth', tabs: 'tearaway',
+        sizes: ['S', 'M', 'L', 'XL'],
+        variants: [],
+        info: 'Maximum (lighter core) · underwear-like fit · tear-away sides',
+      },
+      {
+        id: 'dep-silhouette',
+        name: 'Silhouette Underwear for Women',
+        type: 'pullup', absorbency: 'heavy', backing: 'cloth', tabs: 'tearaway',
+        sizes: ['S', 'M', 'L', 'XL'],
+        variants: [],
+        info: 'Maximum · shapewear feel · feminine colors · tear-away sides',
+      },
+      {
+        id: 'dep-tabs',
+        name: 'Protection with Tabs',
+        type: 'brief', absorbency: 'heavy', backing: 'cloth', tabs: 'taped',
+        sizes: ['M', 'L'],
+        variants: [],
+        info: 'Unisex tab brief · maximum · adjustable tabs',
+      },
+    ],
+  },
+  {
+    brand: 'Unique Wellness',
+    models: [
+      {
+        id: 'uw-original',
+        name: 'Wellness Brief Original',
+        type: 'brief', absorbency: 'overnight', backing: 'plastic', tabs: 'taped',
+        sizes: ['S', 'M', 'L', 'XL'],
+        variants: [],
+        info: 'InconTek multi-layer · heavy plastic back · ~2.6 L · side tabs',
+      },
+      {
+        id: 'uw-superio',
+        name: 'Wellness Brief Superio',
+        type: 'brief', absorbency: 'overnight', backing: 'plastic', tabs: 'taped',
+        sizes: ['S', 'M', 'L', 'XL'],
+        variants: [],
+        info: 'Quiet plastic back · SpeedSorb · ~87 oz · resealable side tabs',
+      },
+    ],
+  },
+  {
+    brand: 'Prevail',
+    models: [
+      {
+        id: 'pv-air-overnight',
+        name: 'Air Overnight Briefs',
+        type: 'brief', absorbency: 'overnight', backing: 'cloth', tabs: 'taped',
+        sizes: ['S', 'M', 'L', 'XL', '2XL'],
+        variants: [],
+        info: '100% breathable · MaxSorb gel · overnight · refastenable tabs',
+      },
+      {
+        id: 'pv-perfit',
+        name: 'Per-Fit Briefs',
+        type: 'brief', absorbency: 'heavy', backing: 'cloth', tabs: 'taped',
+        sizes: ['S', 'M', 'L', 'XL', '2XL'],
+        variants: [],
+        info: 'Maximum-plus · cloth-like · refastenable tabs',
+      },
+      {
+        id: 'pv-underwear',
+        name: 'Daily Protective Underwear',
+        type: 'pullup', absorbency: 'heavy', backing: 'cloth', tabs: 'tearaway',
+        sizes: ['S', 'M', 'L', 'XL', '2XL'],
+        variants: [],
+        info: 'Maximum pull-on · cloth-like · tear-away sides',
+      },
+    ],
+  },
+  {
+    brand: 'Nateen',
+    models: [
+      {
+        id: 'nat-ultima',
+        name: 'Ultima Brief',
+        type: 'brief', absorbency: 'overnight', backing: 'plastic', tabs: 'taped',
+        sizes: ['M', 'L', 'XL'],
+        variants: [],
+        info: 'Highest-capacity plastic-backed brief · 12-hr · two tapes/side',
+      },
+      {
+        id: 'nat-combi-super-ultra',
+        name: 'Combi Super Ultra',
+        type: 'brief', absorbency: 'overnight', backing: 'cloth', tabs: 'taped',
+        sizes: ['S', 'M', 'L', 'XL'],
+        variants: [],
+        info: 'High-capacity breathable brief · wetness indicator · adjustable tabs',
+      },
+      {
+        id: 'nat-combi-maxi',
+        name: 'Combi Maxi',
+        type: 'brief', absorbency: 'heavy', backing: 'cloth', tabs: 'taped',
+        sizes: ['S', 'M', 'L', 'XL'],
+        variants: [],
+        info: 'Breathable brief · maximum absorbency · refastenable tabs',
+      },
+      {
+        id: 'nat-combi-plus',
+        name: 'Combi Plus',
+        type: 'brief', absorbency: 'moderate', backing: 'cloth', tabs: 'taped',
+        sizes: ['S', 'M', 'L', 'XL'],
+        variants: [],
+        info: 'Breathable brief · moderate absorbency · refastenable tabs',
+      },
+      {
+        id: 'nat-flexi-ultra',
+        name: 'Flexi Ultra Underwear',
+        type: 'pullup', absorbency: 'heavy', backing: 'cloth', tabs: 'tearaway',
+        sizes: ['S', 'M', 'L', 'XL'],
+        variants: [],
+        info: 'Breathable pull-on · heavy absorbency · tear-away sides',
+      },
+    ],
+  },
+  {
+    brand: 'Medline FitRight',
+    models: [
+      {
+        id: 'mdl-extra',
+        name: 'FitRight OptiFit Extra+ Briefs',
+        type: 'brief', absorbency: 'heavy', backing: 'cloth', tabs: 'taped',
+        sizes: ['M', 'L', 'XL', '2XL'],
+        variants: [],
+        info: 'OptiFit · 4D core · breathable stretch panels · refastenable tabs',
+      },
+      {
+        id: 'mdl-ultra',
+        name: 'FitRight OptiFit Ultra Briefs',
+        type: 'brief', absorbency: 'overnight', backing: 'cloth', tabs: 'taped',
+        sizes: ['M', 'L', 'XL', '2XL'],
+        variants: [],
+        info: 'OptiFit · extra-heavy 4D core · wetness indicator · refastenable tabs',
+      },
+      {
+        id: 'mdl-underwear',
+        name: 'FitRight Ultra Protective Underwear',
+        type: 'pullup', absorbency: 'heavy', backing: 'cloth', tabs: 'tearaway',
+        sizes: ['S', 'M', 'L', 'XL', '2XL'],
+        variants: [],
+        info: 'Pull-on · heavy absorbency · tear-away sides',
+      },
+    ],
+  },
+  {
+    brand: 'Cardinal Health Wings',
+    models: [
+      {
+        id: 'chw-plus',
+        name: 'Wings Plus Quilted Briefs',
+        type: 'brief', absorbency: 'heavy', backing: 'cloth', tabs: 'taped',
+        sizes: ['S', 'M', 'L', 'XL'],
+        variants: [],
+        info: 'Quilted cloth-like back · blue dryness strip · four tape tabs',
+      },
+      {
+        id: 'chw-super',
+        name: 'Wings Super Quilted Briefs',
+        type: 'brief', absorbency: 'overnight', backing: 'cloth', tabs: 'taped',
+        sizes: ['M', 'L', 'XL', '2XL'],
+        variants: [],
+        info: 'BreatheEasy quilted · maximum absorbency · four tape tabs',
+      },
+      {
+        id: 'chw-ultra',
+        name: 'Wings Ultra Quilted Briefs',
+        type: 'brief', absorbency: 'heavy', backing: 'cloth', tabs: 'taped',
+        sizes: ['L', 'XL'],
+        variants: [],
+        info: 'Quilted cloth-like back · extra-heavy · four tape tabs',
+      },
+      {
+        id: 'chw-overnight',
+        name: 'Wings Overnight Quilted Briefs',
+        type: 'brief', absorbency: 'overnight', backing: 'cloth', tabs: 'taped',
+        sizes: ['M', 'L', 'XL'],
+        variants: [],
+        info: 'BreatheEasy overnight · super-absorbent core · four tape tabs',
+      },
+    ],
+  },
+  {
+    brand: 'McKesson',
+    models: [
+      {
+        id: 'mck-ultra-brief',
+        name: 'Ultra Briefs',
+        type: 'brief', absorbency: 'heavy', backing: 'cloth', tabs: 'taped',
+        sizes: ['S', 'M', 'L', 'XL', '2XL'],
+        variants: [],
+        info: 'Cloth-like back · dual core · refastenable tabs',
+      },
+      {
+        id: 'mck-ultimate-brief',
+        name: 'Ultimate Briefs',
+        type: 'brief', absorbency: 'overnight', backing: 'cloth', tabs: 'taped',
+        sizes: ['M', 'L', 'XL'],
+        variants: [],
+        info: 'Cloth-like back · maximum absorbency · refastenable tabs',
+      },
+      {
+        id: 'mck-ultra-underwear',
+        name: 'Ultra Underwear',
+        type: 'pullup', absorbency: 'heavy', backing: 'cloth', tabs: 'tearaway',
+        sizes: ['S', 'M', 'L', 'XL', '2XL'],
+        variants: [],
+        info: 'Cloth-like pull-on · heavy absorbency · tear-away sides',
+      },
+      {
+        id: 'mck-extended-underwear',
+        name: 'Extended Wear Underwear',
+        type: 'pullup', absorbency: 'overnight', backing: 'cloth', tabs: 'tearaway',
+        sizes: ['L', 'XL'],
+        variants: [],
+        info: 'Cloth-like pull-on · maximum absorbency · tear-away sides',
+      },
+    ],
+  },
+  {
+    brand: 'Because',
+    models: [
+      {
+        id: 'bec-overnight-plus',
+        name: 'Premium Overnight Plus Underwear',
+        type: 'pullup', absorbency: 'overnight', backing: 'cloth', tabs: 'tearaway',
+        sizes: ['S', 'M', 'L', 'XL', '2XL'],
+        variants: [],
+        info: 'Up to 6 cups · reinforced side guards · tear-away sides',
+      },
+      {
+        id: 'bec-maximum',
+        name: 'Premium Maximum Underwear',
+        type: 'pullup', absorbency: 'heavy', backing: 'cloth', tabs: 'tearaway',
+        sizes: ['S', 'M', 'L', 'XL', '2XL'],
+        variants: [],
+        info: 'Up to 4 cups · dual core · discreet fit · tear-away sides',
+      },
+      {
+        id: 'bec-tabbed',
+        name: 'Premium Maximum Tabbed Briefs',
+        type: 'brief', absorbency: 'overnight', backing: 'cloth', tabs: 'taped',
+        sizes: ['S', 'M', 'L', 'XL', '2XL'],
+        variants: [],
+        info: 'Unisex tab brief · dual core · refastenable side tabs',
+      },
+    ],
+  },
+  {
+    brand: 'Assurance',
+    models: [
+      {
+        id: 'asr-overnight',
+        name: 'Overnight Underwear',
+        type: 'pullup', absorbency: 'overnight', backing: 'cloth', tabs: 'tearaway',
+        sizes: ['S', 'M', 'L', 'XL', '2XL'],
+        variants: [],
+        info: 'Walmart brand · unisex overnight pull-on · tear-away sides',
+      },
+      {
+        id: 'asr-max-underwear',
+        name: 'Maximum Underwear',
+        type: 'pullup', absorbency: 'heavy', backing: 'cloth', tabs: 'tearaway',
+        sizes: ['S', 'M', 'L', 'XL', '2XL'],
+        variants: [],
+        info: "Walmart brand · men's & women's cuts · maximum · tear-away sides",
+      },
+      {
+        id: 'asr-briefs',
+        name: 'Unisex Briefs',
+        type: 'brief', absorbency: 'heavy', backing: 'cloth', tabs: 'taped',
+        sizes: ['M', 'L', 'XL'],
+        variants: [],
+        info: 'Walmart brand · unisex tab brief · maximum · adjustable tabs',
+      },
+    ],
+  },
+  {
+    brand: 'Certainty',
+    models: [
+      {
+        id: 'cty-briefs',
+        name: 'Unisex Stretch Briefs',
+        type: 'brief', absorbency: 'heavy', backing: 'cloth', tabs: 'taped',
+        sizes: ['S', 'M', 'L', 'XL'],
+        variants: [],
+        info: 'Walgreens brand · Dry-Lock/GelBloc core · wetness indicator · grip tabs',
+      },
+      {
+        id: 'cty-underwear-max',
+        name: 'Maximum Underwear',
+        type: 'pullup', absorbency: 'heavy', backing: 'cloth', tabs: 'tearaway',
+        sizes: ['S', 'M', 'L', 'XL', '2XL'],
+        variants: [],
+        info: "Walgreens brand · men's & women's cuts · maximum · tear-away sides",
+      },
+      {
+        id: 'cty-overnight',
+        name: 'Overnight ComfortLux Underwear',
+        type: 'pullup', absorbency: 'overnight', backing: 'cloth', tabs: 'tearaway',
+        sizes: ['S', 'M', 'L', 'XL'],
+        variants: [],
+        info: 'Walgreens brand · overnight pull-on · tear-away sides',
+      },
+    ],
+  },
+  {
+    brand: 'Up&Up',
+    models: [
+      {
+        id: 'uu-max-underwear',
+        name: 'Maximum Absorbency Underwear',
+        type: 'pullup', absorbency: 'heavy', backing: 'cloth', tabs: 'tearaway',
+        sizes: ['S', 'M', 'L', 'XL', '2XL'],
+        variants: [],
+        info: "Target brand (made by Attends) · men's & women's cuts · tear-away sides",
+      },
+    ],
+  },
+  {
+    brand: 'Amazon Basics',
+    models: [
+      {
+        id: 'amz-max',
+        name: 'Maximum Absorbency Underwear',
+        type: 'pullup', absorbency: 'heavy', backing: 'cloth', tabs: 'tearaway',
+        sizes: ['S', 'M', 'L', 'XL', '2XL'],
+        variants: [],
+        info: "Amazon brand · men's & women's cuts · Dri-Fit · tear-away sides",
+      },
+      {
+        id: 'amz-overnight',
+        name: 'Overnight Underwear',
+        type: 'pullup', absorbency: 'overnight', backing: 'cloth', tabs: 'tearaway',
+        sizes: ['S', 'M', 'L', 'XL'],
+        variants: [],
+        info: 'Amazon brand · unisex overnight pull-on · Dri-Fit · tear-away sides',
+      },
+    ],
+  },
 ];
 
 const slug = (s) =>
@@ -1231,3 +1741,37 @@ export const catalogPrefill = (brand, model, variant, size) => ({
   size: size || model.sizes[0] || 'M',
   catalogId: model.id + (variant ? ':' + slug(variant) : ''),
 });
+
+// === Migration helpers (link existing manually-entered products) ===
+
+// Normalize a brand/name for matching: lowercase, collapse whitespace, trim.
+const normMatch = (s) => (s || '').toLowerCase().replace(/\s+/g, ' ').trim();
+
+// Find the catalog model a manually-entered product corresponds to, matching
+// on brand + model name (case/whitespace-insensitive). Exact-name match only,
+// so it never guesses across models. Returns { brand, model } or null.
+export const findCatalogModel = (brand, name) => {
+  const nb = normMatch(brand);
+  const nn = normMatch(name);
+  if (!nb || !nn) return null;
+  for (const b of CATALOG) {
+    if (normMatch(b.brand) !== nb) continue;
+    for (const m of b.models) {
+      if (normMatch(m.name) === nn) return { brand: b.brand, model: m };
+    }
+  }
+  return null;
+};
+
+// Build the catalogId to stamp on a matched product. If the product's own
+// print/color exactly matches one of the model's variants, the variant is
+// encoded too; otherwise the bare model id is used (same format the picker
+// produces, so old and new inventory key off catalogId identically).
+export const catalogIdFor = (model, variant) => {
+  if (!model) return null;
+  if (variant) {
+    const hit = (model.variants || []).find((v) => slug(v) === slug(variant));
+    if (hit) return model.id + ':' + slug(hit);
+  }
+  return model.id;
+};
