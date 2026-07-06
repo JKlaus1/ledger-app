@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { Camera, Check, Trash2 } from 'lucide-react';
+import { Camera, Check, Trash2, BookOpen } from 'lucide-react';
 import { Modal } from './Common';
+import CatalogPicker from './CatalogPicker';
 import { LocationIcon } from './LocationManager';
 import { TYPES, ABSORBENCY, SIZES, COLORS, uid, totalStock } from '../lib/helpers';
 import { BACKINGS, TAB_TYPES } from '../lib/session';
@@ -116,8 +117,11 @@ export default function ProductForm({
     brand: '', name: '', type: 'brief', absorbency: 'overnight',
     size: 'M', stock: {}, packSize: '', cost: '', color: COLORS[0].hex,
     print: '', backing: '', tabs: '', notes: '', groupId: null,
+    catalogId: null,
   };
   const [form, setForm] = useState(blank);
+  // Built-in product library picker (only offered when adding new).
+  const [libraryOpen, setLibraryOpen] = useState(false);
   // All products, loaded when the form opens — used to offer existing groups.
   const [allProducts, setAllProducts] = useState([]);
   // Pending photo data: null = no change, undefined = clear, { thumb, full } = new photo
@@ -151,6 +155,7 @@ export default function ProductForm({
         stock: initial.stock || {},
       } : blank);
       setPendingPhoto(null);
+      setLibraryOpen(false);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, initial]);
@@ -179,6 +184,7 @@ export default function ProductForm({
       color: form.color,
       print: form.print.trim(),
       groupId: form.groupId || null,
+      catalogId: form.catalogId || null,
       backing: form.backing || null,
       tabs: form.tabs || null,
       notes: form.notes.trim(),
@@ -220,7 +226,15 @@ export default function ProductForm({
     else update('groupId', v);
   };
 
+  // A library pick pre-fills the form; everything stays editable and the
+  // catalogId rides along so the product stays linked to its library entry.
+  const applyPick = (prefill) => {
+    setForm((f) => ({ ...f, ...prefill }));
+    setLibraryOpen(false);
+  };
+
   return (
+    <>
     <Modal
       open={open}
       onClose={onClose}
@@ -244,6 +258,23 @@ export default function ProductForm({
       }
     >
       <div style={{ display: 'grid', gap: 14 }}>
+        {!initial && (
+          <div>
+            <button
+              type="button"
+              className="btn btn-ghost"
+              onClick={() => setLibraryOpen(true)}
+              style={{ width: '100%', justifyContent: 'center', padding: 12 }}
+            >
+              <BookOpen size={15} /> Choose from library
+            </button>
+            <div style={{ fontSize: 11, color: 'var(--ink-mute)', marginTop: 6, fontStyle: 'italic', textAlign: 'center' }}>
+              {form.catalogId
+                ? 'Filled from the library — adjust anything below before adding.'
+                : 'Pick a known brand and model to fill this form in, or enter it manually below.'}
+            </div>
+          </div>
+        )}
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
           <div>
             <label className="label">Brand</label>
@@ -444,5 +475,12 @@ export default function ProductForm({
         </div>
       </div>
     </Modal>
+
+    <CatalogPicker
+      open={libraryOpen}
+      onClose={() => setLibraryOpen(false)}
+      onPick={applyPick}
+    />
+    </>
   );
 }
