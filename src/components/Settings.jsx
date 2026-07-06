@@ -288,7 +288,7 @@ export default function Settings({
             textAlign: 'center', fontSize: 12, color: 'var(--ink-mute)',
             padding: '2px 0 4px',
           }}>
-            Ledger · build 2026-07-06.7
+            Ledger · build 2026-07-06.8
           </div>
 
           <button

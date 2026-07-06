@@ -1702,6 +1702,64 @@ export const CATALOG = [
       },
     ],
   },
+  {
+    brand: 'SunKiss',
+    models: [
+      {
+        id: 'sk-masterpiece',
+        name: 'Masterpiece',
+        type: 'brief', absorbency: 'overnight', backing: 'plastic', tabs: 'taped',
+        sizes: ['S', 'M', 'L', 'XL', '2XL'],
+        variants: ['White', 'Pink', 'Blue', 'Gray'],
+        info: 'Plastic-backed · fun colors · high-capacity · repositionable tabs',
+      },
+      {
+        id: 'sk-trustplus',
+        name: 'TrustPlus',
+        type: 'brief', absorbency: 'heavy', backing: 'cloth', tabs: 'taped',
+        sizes: ['XS', 'S', 'M', 'L', 'XL', '2XL'],
+        variants: [],
+        info: 'Quiet cloth-like back · dual-core daytime · adjustable tabs',
+      },
+      {
+        id: 'sk-trustplus-overnight',
+        name: 'TrustPlus Overnight',
+        type: 'brief', absorbency: 'overnight', backing: 'cloth', tabs: 'taped',
+        sizes: ['S', 'M', 'L', 'XL', '2XL'],
+        variants: [],
+        info: 'Quiet cloth-like back · overnight (up to ~3700 mL) · adjustable tabs',
+      },
+      {
+        id: 'sk-underwear',
+        name: 'Daytime Protective Underwear',
+        type: 'pullup', absorbency: 'heavy', backing: 'cloth', tabs: 'tearaway',
+        sizes: ['S', 'M', 'L', 'XL'],
+        variants: [],
+        info: "Pull-on · men's & women's cuts · daytime · tear-away sides",
+      },
+    ],
+  },
+  {
+    brand: 'Carewell',
+    models: [
+      {
+        id: 'cw-premium-overnight',
+        name: 'Premium Overnight',
+        type: 'pullup', absorbency: 'overnight', backing: 'cloth', tabs: 'tearaway',
+        sizes: ['S', 'M', 'L', 'XL'],
+        variants: [],
+        info: 'Pull-on · Italy-made · ~4.5 cups · anti-sag core · tear-away sides',
+      },
+      {
+        id: 'cw-overnight-leak',
+        name: 'Overnight Leak-Resistant',
+        type: 'pullup', absorbency: 'overnight', backing: 'cloth', tabs: 'tearaway',
+        sizes: ['S', 'M', 'L', 'XL'],
+        variants: [],
+        info: 'Pull-on · USA-made · contour core · ~4 cups · tear-away sides',
+      },
+    ],
+  },
 ];
 
 const slug = (s) =>
@@ -1718,6 +1776,8 @@ const VARIANT_COLORS = {
   pink: '#e8a7bf',
   purple: '#a98bc9',
   violet: '#8f6bb0',
+  gray: '#9b9ea0',
+  grey: '#9b9ea0',
 };
 
 export const variantColor = (variant) => VARIANT_COLORS[slug(variant)] || null;
