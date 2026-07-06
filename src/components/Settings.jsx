@@ -3,7 +3,8 @@ import { Download, Upload, MapPin, AlertTriangle, GlassWater, CloudUpload, Check
 import { Modal, ConfirmDialog } from './Common';
 import { exportAll, importAll, clearAll, kvSet, getAllProducts, saveProduct } from '../lib/storage';
 import { formatDate, productDisplayName } from '../lib/helpers';
-import { findCatalogModel, catalogIdFor } from '../lib/catalog';
+import { findCatalogModel, catalogIdFor, findCatalogById } from '../lib/catalog';
+import CatalogPicker from './CatalogPicker';
 import { DRINK_SIZES, normalizeDrinkPresets } from '../lib/intake';
 import {
   getAutoBackupConfig, saveAutoBackupConfig,
@@ -75,39 +76,82 @@ export default function Settings({
     }
   };
 
-  // Product-library migration: match manually-entered products to catalog
-  // entries and stamp the matched catalogId, so old and new inventory stay
-  // consistent. Proposed matches are shown for review; products that already
-  // carry a catalogId are never touched.
+  // Product-library migration: bring manually-entered products into line with
+  // the built-in library. Linking adopts the library's brand, name and specs
+  // (type/absorbency/backing/tabs) and stamps the catalogId; stock, cost,
+  // colour/print, location, grouping, size and notes are kept as-is. Products
+  // that already carry a catalogId are re-aligned if their name/specs drifted.
   const [migOpen, setMigOpen] = useState(false);
   const [migLoading, setMigLoading] = useState(false);
   const [migRows, setMigRows] = useState([]);
+  const [migUnmatched, setMigUnmatched] = useState([]);
   const [migBusy, setMigBusy] = useState(false);
+  const [manualTarget, setManualTarget] = useState(null);
 
-  const openMigration = async () => {
-    setMigRows([]);
-    setMigOpen(true);
-    setMigLoading(true);
-    try {
-      const products = await getAllProducts();
-      const rows = [];
-      for (const p of products) {
-        if (p.catalogId) continue; // never overwrite an already-linked product
-        const hit = findCatalogModel(p.brand, p.name);
-        if (!hit) continue;
+  // The library-owned fields to copy onto a product on link (print/stock/etc.
+  // deliberately excluded — they stay the user's).
+  const canonicalPatch = (brand, model, product) => ({
+    brand,
+    name: model.name,
+    type: model.type,
+    absorbency: model.absorbency,
+    backing: model.backing,
+    tabs: model.tabs,
+    catalogId: catalogIdFor(model, product.print),
+  });
+
+  const needsAlign = (brand, model, p) =>
+    p.brand !== brand ||
+    p.name !== model.name ||
+    p.type !== model.type ||
+    p.absorbency !== model.absorbency ||
+    p.backing !== model.backing ||
+    p.tabs !== model.tabs ||
+    p.catalogId !== catalogIdFor(model, p.print);
+
+  const scanProducts = async () => {
+    const products = await getAllProducts();
+    const rows = [];
+    const unmatched = [];
+    for (const p of products) {
+      let hit = null;
+      if (p.catalogId) {
+        // Already linked — re-align only if it has drifted from the library.
+        hit = findCatalogById(p.catalogId);
+        if (hit && !needsAlign(hit.brand, hit.model, p)) continue;
+      } else {
+        // Not linked — try to match by brand + model name.
+        hit = findCatalogModel(p.brand, p.name);
+      }
+      if (hit) {
         rows.push({
           id: p.id,
           product: p,
           label: productDisplayName(p),
           targetLabel: `${hit.brand} · ${hit.model.name}`,
-          catalogId: catalogIdFor(hit.model, p.print),
+          patch: canonicalPatch(hit.brand, hit.model, p),
           checked: true,
         });
+      } else if (!p.catalogId) {
+        unmatched.push({ id: p.id, product: p, label: productDisplayName(p) });
       }
+    }
+    return { rows, unmatched };
+  };
+
+  const openMigration = async () => {
+    setMigRows([]);
+    setMigUnmatched([]);
+    setMigOpen(true);
+    setMigLoading(true);
+    try {
+      const { rows, unmatched } = await scanProducts();
       setMigRows(rows);
+      setMigUnmatched(unmatched);
     } catch {
       onShowToast?.('Could not scan products');
       setMigRows([]);
+      setMigUnmatched([]);
     } finally {
       setMigLoading(false);
     }
@@ -125,17 +169,47 @@ export default function Settings({
     try {
       let n = 0;
       for (const r of chosen) {
-        // Only add the catalogId — stock, cost and everything else untouched.
-        await saveProduct({ ...r.product, catalogId: r.catalogId });
+        // Adopt library brand/name/specs + catalogId; keep everything else.
+        await saveProduct({ ...r.product, ...r.patch });
         n++;
       }
-      onShowToast?.(`Linked ${n} product${n === 1 ? '' : 's'} to the library`);
+      onShowToast?.(`Updated ${n} product${n === 1 ? '' : 's'} to match the library`);
       onDataChanged?.();
       setMigOpen(false);
     } catch {
-      onShowToast?.('Could not link some products');
+      onShowToast?.('Could not update some products');
     } finally {
       setMigBusy(false);
+    }
+  };
+
+  // Manually link an unmatched (custom-named) product to a library entry the
+  // user picked. Adopts the picked entry's brand/name/specs + catalogId, and
+  // its variant as the colour/print when one was chosen (else keeps the
+  // product's own). Stock, cost, location, grouping, size and notes are kept.
+  const applyManualLink = async (prefill) => {
+    const p = manualTarget;
+    setManualTarget(null);
+    if (!p) return;
+    try {
+      await saveProduct({
+        ...p,
+        brand: prefill.brand,
+        name: prefill.name,
+        type: prefill.type,
+        absorbency: prefill.absorbency,
+        backing: prefill.backing,
+        tabs: prefill.tabs,
+        print: prefill.print || p.print || '',
+        catalogId: prefill.catalogId,
+      });
+      onShowToast?.('Linked to library');
+      onDataChanged?.();
+      const { rows, unmatched } = await scanProducts();
+      setMigRows(rows);
+      setMigUnmatched(unmatched);
+    } catch {
+      onShowToast?.('Could not link that product');
     }
   };
 
@@ -214,7 +288,7 @@ export default function Settings({
             textAlign: 'center', fontSize: 12, color: 'var(--ink-mute)',
             padding: '2px 0 4px',
           }}>
-            Ledger · build 2026-07-06.6
+            Ledger · build 2026-07-06.7
           </div>
 
           <button
@@ -230,7 +304,7 @@ export default function Settings({
 
           <div className="eyebrow">Product library</div>
           <p style={{ fontSize: 13, color: 'var(--ink-soft)', margin: 0 }}>
-            Match products you added by hand to the built-in library, so old and new inventory share the same reference. Nothing is added or removed — matched products just get linked to their library entry.
+            Bring the products you added by hand into line with the built-in library. Linked products adopt the library's brand, name and specs, so your whole inventory reads consistently — your stock, cost, colour, location, grouping and notes are kept. Custom-named items that don't match can be linked by hand.
           </p>
           <div>
             <button className="btn btn-ghost" onClick={openMigration}>
@@ -355,11 +429,11 @@ export default function Settings({
       <Modal
         open={migOpen}
         onClose={() => !migBusy && setMigOpen(false)}
-        title="Link products to library"
+        title="Match products to library"
         footer={
           <>
             <button className="btn btn-ghost" onClick={() => setMigOpen(false)} disabled={migBusy}>
-              {migRows.length && !migLoading ? 'Cancel' : 'Close'}
+              {(migRows.length || migUnmatched.length) && !migLoading ? 'Cancel' : 'Close'}
             </button>
             {migRows.length > 0 && !migLoading && (
               <button
@@ -369,8 +443,8 @@ export default function Settings({
               >
                 <Check size={14} />
                 {migBusy
-                  ? 'Linking…'
-                  : `Link ${migSelectedCount} product${migSelectedCount === 1 ? '' : 's'}`}
+                  ? 'Updating…'
+                  : `Update ${migSelectedCount} product${migSelectedCount === 1 ? '' : 's'}`}
               </button>
             )}
           </>
@@ -380,35 +454,73 @@ export default function Settings({
           <div style={{ fontSize: 13, color: 'var(--ink-mute)', fontStyle: 'italic', padding: '8px 0' }}>
             Scanning your products…
           </div>
-        ) : migRows.length === 0 ? (
+        ) : migRows.length === 0 && migUnmatched.length === 0 ? (
           <div style={{ fontSize: 13, color: 'var(--ink-soft)', padding: '8px 0' }}>
-            No unlinked products match the library yet. Products you add from the library are already linked, and anything already linked is left untouched.
+            Everything already matches the library. Products you add from the library, and any you've already linked, are in line.
           </div>
         ) : (
-          <div style={{ display: 'grid', gap: 10 }}>
-            <p style={{ fontSize: 13, color: 'var(--ink-soft)', margin: 0 }}>
-              These products match entries in the built-in library. Confirm the ones to link — tap to include or exclude any.
-            </p>
-            {migRows.map((r) => (
-              <button
-                key={r.id}
-                type="button"
-                className={`check-row ${r.checked ? 'active' : ''}`}
-                onClick={() => toggleMigRow(r.id)}
-                style={{ alignItems: 'flex-start', textAlign: 'left' }}
-              >
-                <span style={{ flex: 1, display: 'grid', gap: 2 }}>
-                  <span style={{ fontSize: 14 }}>{r.label}</span>
-                  <span style={{ fontSize: 12, color: 'var(--ink-mute)' }}>
-                    → {r.targetLabel}
-                  </span>
-                </span>
-                {r.checked && <Check size={14} style={{ marginTop: 2, flexShrink: 0 }} />}
-              </button>
-            ))}
+          <div style={{ display: 'grid', gap: 18 }}>
+            {migRows.length > 0 && (
+              <div style={{ display: 'grid', gap: 10 }}>
+                <p style={{ fontSize: 13, color: 'var(--ink-soft)', margin: 0 }}>
+                  These match a library entry. Confirm the ones to update — each adopts the library's name and specs; your stock, cost, colour, location, grouping and notes stay as they are.
+                </p>
+                {migRows.map((r) => (
+                  <button
+                    key={r.id}
+                    type="button"
+                    className={`check-row ${r.checked ? 'active' : ''}`}
+                    onClick={() => toggleMigRow(r.id)}
+                    style={{ alignItems: 'flex-start', textAlign: 'left' }}
+                  >
+                    <span style={{ flex: 1, display: 'grid', gap: 2 }}>
+                      <span style={{ fontSize: 14 }}>{r.label}</span>
+                      <span style={{ fontSize: 12, color: 'var(--ink-mute)' }}>
+                        → {r.targetLabel}
+                      </span>
+                    </span>
+                    {r.checked && <Check size={14} style={{ marginTop: 2, flexShrink: 0 }} />}
+                  </button>
+                ))}
+              </div>
+            )}
+
+            {migUnmatched.length > 0 && (
+              <div style={{ display: 'grid', gap: 10 }}>
+                <div className="eyebrow">Didn't match automatically</div>
+                <p style={{ fontSize: 13, color: 'var(--ink-soft)', margin: 0 }}>
+                  These couldn't be matched by name. Tap Choose to link one to a library entry by hand — it'll be renamed to match. If a product isn't in the library at all, leave it and it'll stay exactly as you have it.
+                </p>
+                {migUnmatched.map((u) => (
+                  <div
+                    key={u.id}
+                    style={{
+                      display: 'flex', alignItems: 'center', gap: 10,
+                      padding: '4px 0',
+                    }}
+                  >
+                    <span style={{ flex: 1, fontSize: 14 }}>{u.label}</span>
+                    <button
+                      className="btn btn-ghost"
+                      onClick={() => setManualTarget(u.product)}
+                      disabled={migBusy}
+                      style={{ flexShrink: 0 }}
+                    >
+                      <Library size={13} /> Choose…
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
         )}
       </Modal>
+
+      <CatalogPicker
+        open={!!manualTarget}
+        onClose={() => setManualTarget(null)}
+        onPick={applyManualLink}
+      />
 
       <ConfirmDialog
         open={confirmClear}

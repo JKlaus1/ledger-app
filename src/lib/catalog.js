@@ -1775,3 +1775,17 @@ export const catalogIdFor = (model, variant) => {
   }
   return model.id;
 };
+
+// Resolve a stamped catalogId back to its catalog entry (ignoring any
+// ':variant' suffix). Lets the migration tool re-align an already-linked
+// product to the library's current canonical brand/name/specs.
+export const findCatalogById = (catalogId) => {
+  if (!catalogId) return null;
+  const baseId = String(catalogId).split(':')[0];
+  for (const b of CATALOG) {
+    for (const m of b.models) {
+      if (m.id === baseId) return { brand: b.brand, model: m };
+    }
+  }
+  return null;
+};
