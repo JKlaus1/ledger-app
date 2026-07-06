@@ -3,7 +3,23 @@ import { ChevronRight, ChevronLeft, Check } from 'lucide-react';
 import { Modal, Pill } from './Common';
 import { TYPES, ABSORBENCY } from '../lib/helpers';
 import { backingLabel, tabsLabel } from '../lib/session';
-import { catalogBrands, brandModels, catalogPrefill } from '../lib/catalog';
+import { catalogBrands, brandModels, catalogPrefill, variantColor } from '../lib/catalog';
+
+// A small color dot for solid-color variants. Prints get no swatch — the
+// catalog stays offline-only, so there are no product photos to lean on.
+function Swatch({ variant, size = 12 }) {
+  const hex = variantColor(variant);
+  if (!hex) return null;
+  return (
+    <span
+      aria-hidden
+      style={{
+        width: size, height: size, borderRadius: 999, background: hex,
+        border: '1px solid var(--line)', display: 'inline-block', flexShrink: 0,
+      }}
+    />
+  );
+}
 
 // Pick a product out of the built-in library. Three quick steps in one
 // modal: brand -> model -> variant + size, then hands a ProductForm
@@ -132,9 +148,16 @@ export default function CatalogPicker({ open, onClose, onPick }) {
                 <Pill>{backingLabel(m.backing)}</Pill>
                 <Pill>{tabsLabel(m.tabs)}</Pill>
               </div>
-              <div style={{ fontSize: 12, color: 'var(--ink-mute)', marginTop: 6, fontStyle: 'italic' }}>
-                {m.info}
-                {m.variants.length > 1 ? ` · ${m.variants.length} colors` : ''}
+              <div style={{ display: 'flex', alignItems: 'center', gap: 5, marginTop: 6 }}>
+                <span style={{ fontSize: 12, color: 'var(--ink-mute)', fontStyle: 'italic', flex: 1 }}>
+                  {m.info}
+                  {m.variants.length > 1 ? ` · ${m.variants.length} colors` : ''}
+                </span>
+                {m.variants.length > 1 && m.variants.some((v) => variantColor(v)) && (
+                  <span style={{ display: 'inline-flex', gap: 3, flexShrink: 0 }}>
+                    {m.variants.map((v) => <Swatch key={v} variant={v} size={10} />)}
+                  </span>
+                )}
               </div>
             </button>
           ))}
@@ -153,7 +176,13 @@ export default function CatalogPicker({ open, onClose, onPick }) {
               <label className="label">Color / variant</label>
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
                 {model.variants.map((v) => (
-                  <button key={v} type="button" style={chipStyle(variant === v)} onClick={() => setVariant(v)}>
+                  <button
+                    key={v}
+                    type="button"
+                    style={{ ...chipStyle(variant === v), display: 'inline-flex', alignItems: 'center', gap: 6 }}
+                    onClick={() => setVariant(v)}
+                  >
+                    <Swatch variant={v} />
                     {v}
                   </button>
                 ))}
