@@ -1,8 +1,9 @@
 import React, { useRef, useState, useEffect } from 'react';
-import { Download, Upload, MapPin, AlertTriangle, GlassWater, CloudUpload, Check } from 'lucide-react';
+import { Download, Upload, MapPin, AlertTriangle, GlassWater, CloudUpload, Check, Library } from 'lucide-react';
 import { Modal, ConfirmDialog } from './Common';
-import { exportAll, importAll, clearAll, kvSet } from '../lib/storage';
-import { formatDate } from '../lib/helpers';
+import { exportAll, importAll, clearAll, kvSet, getAllProducts, saveProduct } from '../lib/storage';
+import { formatDate, productDisplayName } from '../lib/helpers';
+import { findCatalogModel, catalogIdFor } from '../lib/catalog';
 import { DRINK_SIZES, normalizeDrinkPresets } from '../lib/intake';
 import {
   getAutoBackupConfig, saveAutoBackupConfig,
@@ -71,6 +72,70 @@ export default function Settings({
       onShowToast?.('Drink sizes saved');
     } catch {
       onShowToast?.('Could not save drink sizes');
+    }
+  };
+
+  // Product-library migration: match manually-entered products to catalog
+  // entries and stamp the matched catalogId, so old and new inventory stay
+  // consistent. Proposed matches are shown for review; products that already
+  // carry a catalogId are never touched.
+  const [migOpen, setMigOpen] = useState(false);
+  const [migLoading, setMigLoading] = useState(false);
+  const [migRows, setMigRows] = useState([]);
+  const [migBusy, setMigBusy] = useState(false);
+
+  const openMigration = async () => {
+    setMigRows([]);
+    setMigOpen(true);
+    setMigLoading(true);
+    try {
+      const products = await getAllProducts();
+      const rows = [];
+      for (const p of products) {
+        if (p.catalogId) continue; // never overwrite an already-linked product
+        const hit = findCatalogModel(p.brand, p.name);
+        if (!hit) continue;
+        rows.push({
+          id: p.id,
+          product: p,
+          label: productDisplayName(p),
+          targetLabel: `${hit.brand} · ${hit.model.name}`,
+          catalogId: catalogIdFor(hit.model, p.print),
+          checked: true,
+        });
+      }
+      setMigRows(rows);
+    } catch {
+      onShowToast?.('Could not scan products');
+      setMigRows([]);
+    } finally {
+      setMigLoading(false);
+    }
+  };
+
+  const toggleMigRow = (id) =>
+    setMigRows((rows) => rows.map((r) => (r.id === id ? { ...r, checked: !r.checked } : r)));
+
+  const migSelectedCount = migRows.filter((r) => r.checked).length;
+
+  const applyMigration = async () => {
+    const chosen = migRows.filter((r) => r.checked);
+    if (!chosen.length) return;
+    setMigBusy(true);
+    try {
+      let n = 0;
+      for (const r of chosen) {
+        // Only add the catalogId — stock, cost and everything else untouched.
+        await saveProduct({ ...r.product, catalogId: r.catalogId });
+        n++;
+      }
+      onShowToast?.(`Linked ${n} product${n === 1 ? '' : 's'} to the library`);
+      onDataChanged?.();
+      setMigOpen(false);
+    } catch {
+      onShowToast?.('Could not link some products');
+    } finally {
+      setMigBusy(false);
     }
   };
 
@@ -149,7 +214,7 @@ export default function Settings({
             textAlign: 'center', fontSize: 12, color: 'var(--ink-mute)',
             padding: '2px 0 4px',
           }}>
-            Ledger · build 2026-07-06.5
+            Ledger · build 2026-07-06.6
           </div>
 
           <button
@@ -160,6 +225,18 @@ export default function Settings({
             <MapPin size={16} />
             <span style={{ flex: 1, textAlign: 'left' }}>Manage locations</span>
           </button>
+
+          <hr className="hairline" />
+
+          <div className="eyebrow">Product library</div>
+          <p style={{ fontSize: 13, color: 'var(--ink-soft)', margin: 0 }}>
+            Match products you added by hand to the built-in library, so old and new inventory share the same reference. Nothing is added or removed — matched products just get linked to their library entry.
+          </p>
+          <div>
+            <button className="btn btn-ghost" onClick={openMigration}>
+              <Library size={14} /> Match products to library
+            </button>
+          </div>
 
           <hr className="hairline" />
 
@@ -273,6 +350,64 @@ export default function Settings({
             <AlertTriangle size={14} /> Erase all data
           </button>
         </div>
+      </Modal>
+
+      <Modal
+        open={migOpen}
+        onClose={() => !migBusy && setMigOpen(false)}
+        title="Link products to library"
+        footer={
+          <>
+            <button className="btn btn-ghost" onClick={() => setMigOpen(false)} disabled={migBusy}>
+              {migRows.length && !migLoading ? 'Cancel' : 'Close'}
+            </button>
+            {migRows.length > 0 && !migLoading && (
+              <button
+                className="btn btn-primary"
+                onClick={applyMigration}
+                disabled={migBusy || migSelectedCount === 0}
+              >
+                <Check size={14} />
+                {migBusy
+                  ? 'Linking…'
+                  : `Link ${migSelectedCount} product${migSelectedCount === 1 ? '' : 's'}`}
+              </button>
+            )}
+          </>
+        }
+      >
+        {migLoading ? (
+          <div style={{ fontSize: 13, color: 'var(--ink-mute)', fontStyle: 'italic', padding: '8px 0' }}>
+            Scanning your products…
+          </div>
+        ) : migRows.length === 0 ? (
+          <div style={{ fontSize: 13, color: 'var(--ink-soft)', padding: '8px 0' }}>
+            No unlinked products match the library yet. Products you add from the library are already linked, and anything already linked is left untouched.
+          </div>
+        ) : (
+          <div style={{ display: 'grid', gap: 10 }}>
+            <p style={{ fontSize: 13, color: 'var(--ink-soft)', margin: 0 }}>
+              These products match entries in the built-in library. Confirm the ones to link — tap to include or exclude any.
+            </p>
+            {migRows.map((r) => (
+              <button
+                key={r.id}
+                type="button"
+                className={`check-row ${r.checked ? 'active' : ''}`}
+                onClick={() => toggleMigRow(r.id)}
+                style={{ alignItems: 'flex-start', textAlign: 'left' }}
+              >
+                <span style={{ flex: 1, display: 'grid', gap: 2 }}>
+                  <span style={{ fontSize: 14 }}>{r.label}</span>
+                  <span style={{ fontSize: 12, color: 'var(--ink-mute)' }}>
+                    → {r.targetLabel}
+                  </span>
+                </span>
+                {r.checked && <Check size={14} style={{ marginTop: 2, flexShrink: 0 }} />}
+              </button>
+            ))}
+          </div>
+        )}
       </Modal>
 
       <ConfirmDialog
