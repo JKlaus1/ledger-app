@@ -54,7 +54,7 @@ const grow = { flex: '1 1 auto' };
 export default function CatchUpCard({
   state, wear,
   onStillOn, onChangeOut, onTakeOff, onCloseUnknown,
-  onDryCheck, onAddEvents, onAckGap,
+  onDryCheck, onAddEvents, onAckGap, onCountStock,
 }) {
   if (!state) return null;
 
@@ -137,14 +137,21 @@ export default function CatchUpCard({
         icon={CalendarClock}
         title="Picking back up"
         actions={(
-          <button className="btn btn-ghost" style={grow} onClick={onAckGap}>
-            Got it
-          </button>
+          <>
+            {onCountStock && (
+              <button className="btn btn-primary" style={grow} onClick={onCountStock}>
+                Count stock
+              </button>
+            )}
+            <button className="btn btn-ghost" style={grow} onClick={onAckGap}>
+              Got it
+            </button>
+          </>
         )}
       >
         Nothing logged since {formatDate(state.since, { year: true })} — {days(state.gap)}.
-        Stock counts have probably drifted in that time: recount each spot under
-        Inventory → Restock → Set exact count.
+        Stock numbers have probably drifted in that time, so each spot is worth
+        a recount.
       </Shell>
     );
   }

@@ -1,5 +1,5 @@
 import React, { useState, useMemo } from 'react';
-import { Pencil, Trash2, Sun, Moon, ClipboardList, ArrowRight, Droplets, StickyNote, Repeat, GlassWater, Toilet } from 'lucide-react';
+import { Pencil, Trash2, Sun, Moon, ClipboardList, ArrowRight, Droplets, StickyNote, Repeat, GlassWater, Toilet, ClipboardCheck } from 'lucide-react';
 import { ProductThumb } from './Common';
 import { LocationIcon } from './LocationManager';
 import { WettingSummary } from './WettingForm';
@@ -11,6 +11,7 @@ import {
   formatDuration, wearDuration,
 } from '../lib/helpers';
 import { putOnIsLate, takeOffIsLate, offIsUnknown, logIsLate } from '../lib/catchup';
+import { isCountLog } from '../lib/stockcount';
 
 // The time column for one entry. An entry written down well after the fact
 // carries a small "est." under its time — the time is a recollection.
@@ -29,6 +30,73 @@ function TimeCell({ ts, estimated }) {
           est.
         </div>
       )}
+    </div>
+  );
+}
+
+// A stock count: which location, the before → after totals, and (on request)
+// each product whose number changed. Deleting one removes the record only —
+// the stock stays as counted.
+function CountRow({ log, products, locations, onDelete }) {
+  const [open, setOpen] = useState(false);
+  const loc = locations.find((x) => x.id === log.countLocationId);
+  const items = Array.isArray(log.items) ? log.items : [];
+  const changed = items.filter((i) => i.after !== i.before);
+  const delta = (Number(log.totalAfter) || 0) - (Number(log.totalBefore) || 0);
+  // Size included: two sizes of one product share a display name.
+  const nameOf = (id) => {
+    const p = products.find((x) => x.id === id);
+    if (!p) return 'Removed product';
+    return p.size ? `${productDisplayName(p)} · ${p.size}` : productDisplayName(p);
+  };
+  return (
+    <div
+      className="row-divider"
+      style={{ padding: '12px 14px', display: 'flex', alignItems: 'flex-start', gap: 12 }}
+    >
+      <TimeCell ts={log.timestamp} estimated={false} />
+      <div style={{ marginTop: 2, color: 'var(--primary)', flexShrink: 0 }}>
+        <ClipboardCheck size={16} />
+      </div>
+      <div style={{ flex: 1, minWidth: 0 }}>
+        <div style={{ fontSize: 14 }}>
+          Stock count
+          <span style={{ color: 'var(--ink-mute)' }}> · {loc ? loc.name : 'Removed location'}</span>
+        </div>
+        <div style={{ fontSize: 12, color: 'var(--ink-mute)', marginTop: 4 }}>
+          <span style={{ color: 'var(--primary)' }}>{log.totalBefore} → {log.totalAfter}</span>
+          <span> · {delta > 0 ? `+${delta}` : delta} · {items.length} counted, {changed.length} changed</span>
+        </div>
+        {changed.length > 0 && (
+          <button
+            type="button"
+            onClick={() => setOpen((v) => !v)}
+            aria-expanded={open}
+            style={{
+              background: 'none', border: 'none', padding: '6px 0 0', cursor: 'pointer',
+              font: 'inherit', fontSize: 12, color: 'var(--ink-soft)',
+              textDecoration: 'underline', textUnderlineOffset: 3,
+            }}
+          >
+            {open ? 'Hide changes' : 'Show changes'}
+          </button>
+        )}
+        {open && (
+          <div style={{ marginTop: 6, display: 'grid', gap: 3 }}>
+            {changed.map((i) => (
+              <div key={i.productId} style={{ fontSize: 12, color: 'var(--ink-soft)', display: 'flex', gap: 8 }}>
+                <span style={{ flex: 1, minWidth: 0 }}>{nameOf(i.productId)}</span>
+                <span style={{ fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }}>{i.before} → {i.after}</span>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+      <div style={{ display: 'flex', gap: 2, flexShrink: 0 }}>
+        <button className="btn-icon" onClick={() => onDelete(log)} aria-label="Delete stock count">
+          <Trash2 size={14} />
+        </button>
+      </div>
     </div>
   );
 }
@@ -53,19 +121,22 @@ export default function History({
   const filtered = useMemo(() => {
     return logs
       .filter((l) => {
-        if (typeFilter === 'use') return l.type !== 'move' && l.type !== 'note' && l.type !== 'drink' && l.type !== 'toilet';
-        if (typeFilter === 'move') return l.type === 'move';
+        if (typeFilter === 'use') return l.type !== 'move' && l.type !== 'note' && l.type !== 'drink' && l.type !== 'toilet' && l.type !== 'count';
+        // Stock counts are inventory changes too, so they sit with the moves.
+        if (typeFilter === 'move') return l.type === 'move' || l.type === 'count';
         if (typeFilter === 'note') return l.type === 'note';
         if (typeFilter === 'drink') return l.type === 'drink';
         return true;
       })
       .filter((l) => {
-        if (l.type === 'move' || l.type === 'note' || l.type === 'drink' || l.type === 'toilet') return periodFilter === 'all';
+        if (l.type === 'move' || l.type === 'note' || l.type === 'drink' || l.type === 'toilet' || l.type === 'count') return periodFilter === 'all';
         return periodFilter === 'all' || l.period === periodFilter;
       })
-      .filter((l) => productFilter === 'all' || l.productId === productFilter)
+      .filter((l) => productFilter === 'all' || l.productId === productFilter
+        || (isCountLog(l) && (l.items || []).some((i) => i.productId === productFilter)))
       .filter((l) => {
         if (locationFilter === 'all') return true;
+        if (isCountLog(l)) return l.countLocationId === locationFilter;
         if (l.type === 'move') {
           return l.fromLocationId === locationFilter || l.toLocationId === locationFilter;
         }
@@ -216,6 +287,14 @@ export default function History({
 
                 <div className="card" style={{ padding: 4 }}>
                   {entries.map((l) => {
+                    if (isCountLog(l)) {
+                      return (
+                        <CountRow
+                          key={l.id} log={l}
+                          products={products} locations={locations} onDelete={onDelete}
+                        />
+                      );
+                    }
                     if (isToiletLog(l)) {
                       return (
                         <div

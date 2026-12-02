@@ -24,16 +24,18 @@ import WettingForm from './components/WettingForm';
 import NoteForm from './components/NoteForm';
 import DrinkForm from './components/DrinkForm';
 import ToiletForm from './components/ToiletForm';
+import StockCount from './components/StockCount';
 import { DEFAULT_DRINK_PRESETS, normalizeDrinkPresets } from './lib/intake';
 import { CHANGE_OUT_WINDOW_MS } from './lib/session';
 import { runAutoBackup } from './lib/autobackup';
 import { getWettings, wetnessLabel, toiletWhatLabel } from './lib/wetting';
 import { blankEvent, sortEvents } from './lib/catchup';
+import { applyCount } from './lib/stockcount';
 
 import {
   getAllProducts, getAllLocations, getAllLogs, getAllThumbs,
   saveProduct, removeProduct, saveLocation, removeLocation,
-  saveLog, removeLog, kvGet, kvSet,
+  saveLog, removeLog, saveProductsAndLogs, kvGet, kvSet,
 } from './lib/storage';
 import { uid, stockAt, isWornNow, formatDuration } from './lib/helpers';
 
@@ -99,6 +101,7 @@ export default function App() {
   const [moveProductId, setMoveProductId] = useState(null);
 
   const [restockProduct, setRestockProduct] = useState(null);
+  const [countOpen, setCountOpen] = useState(false);
   const [locationsOpen, setLocationsOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [photoViewerProductId, setPhotoViewerProductId] = useState(null);
@@ -579,6 +582,28 @@ export default function App() {
     setMoveFormOpen(true);
   };
 
+  // Apply a stock count: the counted numbers go over the log's, any product
+  // the count introduced is added, and one count record per location is
+  // filed in history. A count resets the baseline — it deliberately makes no
+  // claim about where the difference went, so nothing is logged as a use.
+  // Written in one transaction, so a count is applied whole or not at all.
+  // Returns whether it was saved; the count screen keeps the tally if not.
+  const handleApplyCount = async ({ plans, newProducts, source }) => {
+    const out = applyCount({ products, plans, newProducts, source });
+    try {
+      await saveProductsAndLogs(out.changed, out.logs);
+    } catch (e) {
+      saveFailed(e);
+      return false;
+    }
+    setProducts(out.products);
+    logsRef.current = [...logsRef.current, ...out.logs];
+    setLogs((prev) => [...prev, ...out.logs]);
+    const n = out.logs.length;
+    setToastMsg(n === 0 ? 'Nothing to change' : (n === 1 ? 'Stock updated' : `Stock updated at ${n} locations`));
+    return true;
+  };
+
   // Note logs (type: 'note') — free-standing or attached to the diaper on now.
   const handleSaveNote = async (note) => {
     const exists = logs.find((l) => l.id === note.id);
@@ -754,6 +779,7 @@ export default function App() {
             onStillOn={handleStillOn}
             onCloseUnknown={handleCloseUnknown}
             onAckGap={handleAckGap}
+            onCountStock={() => setCountOpen(true)}
             onEditWear={(entry) => setEditWearEntry(entry)}
             onRestock={(p) => setRestockProduct(p)}
             onMove={openMoveForm}
@@ -772,6 +798,7 @@ export default function App() {
             onLogQuick={openWearForm}
             onRestock={(p) => setRestockProduct(p)}
             onMove={openMoveForm}
+            onCount={() => setCountOpen(true)}
             onPhotoTap={setPhotoViewerProductId}
           />
         )}
@@ -827,6 +854,20 @@ export default function App() {
       </nav>
 
       {/* Modals */}
+      {/* The count sits first so the product form (opened from inside it to
+          add something Ledger doesn't have yet) stacks on top of it. */}
+      <StockCount
+        open={countOpen}
+        onClose={() => setCountOpen(false)}
+        products={products}
+        locations={locations}
+        logs={logs}
+        thumbs={thumbs}
+        onApply={handleApplyCount}
+        onAddProduct={() => { setEditingProduct(null); setProductFormOpen(true); }}
+        onShowToast={setToastMsg}
+      />
+
       <ProductForm
         open={productFormOpen}
         onClose={() => { setProductFormOpen(false); setEditingProduct(null); }}
@@ -976,7 +1017,9 @@ export default function App() {
         body={
           confirmDeleteLog?.type === 'move'
             ? "This removes the move from history but won't undo the stock change. To reverse it, do another move in the opposite direction."
-            : "This action can't be undone. Stock counts won't change."
+            : (confirmDeleteLog?.type === 'count'
+              ? 'This removes the count from history. The stock numbers it set stay as they are.'
+              : "This action can't be undone. Stock counts won't change.")
         }
         onCancel={() => setConfirmDeleteLog(null)}
         onConfirm={() => handleDeleteLog(confirmDeleteLog)}

@@ -1,7 +1,7 @@
 import React, { useMemo, useState, useEffect, useRef } from 'react';
 import {
   Plus, ChevronRight, Sun, Moon, ArrowRight, Repeat, X, Clock, Droplets,
-  StickyNote, GlassWater, Toilet, Pencil, Check,
+  StickyNote, GlassWater, Toilet, Pencil, Check, ClipboardCheck,
 } from 'lucide-react';
 import { ProductThumb, Eyebrow, SectionHeader, Pill } from './Common';
 import { LocationIcon } from './LocationManager';
@@ -20,10 +20,20 @@ import {
   catchUpState, quickDrinks, lastCheck,
   putOnIsLate, takeOffIsLate, offIsUnknown, logIsLate,
 } from '../lib/catchup';
+import { isCountLog } from '../lib/stockcount';
 
-// How a drink, a no-diaper toilet use, or a note reads in "Recent activity".
-// (Wears and moves are product rows and are handled where they render.)
-const describeOther = (l) => {
+// How a drink, a no-diaper toilet use, a note, or a stock count reads in
+// "Recent activity". (Wears and moves are product rows and are handled where
+// they render.)
+const describeOther = (l, locations) => {
+  if (isCountLog(l)) {
+    const loc = (locations || []).find((x) => x.id === l.countLocationId);
+    return {
+      Icon: ClipboardCheck, tint: 'var(--primary)',
+      title: `Stock count${loc ? ` · ${loc.name}` : ''}`,
+      tag: `${l.totalBefore} → ${l.totalAfter}`,
+    };
+  }
   if (isDrink(l)) {
     const amount = Number(l.oz) > 0
       ? ` · ${l.oz}oz`
@@ -57,7 +67,7 @@ export default function Dashboard({
   // null), which drives the "Add detail · Undo" strip.
   onQuickWet, onQuickToilet, onQuickDrink, onEditQuick, onUndoQuick,
   // Catch-up answers.
-  onDryCheck, onStillOn, onCloseUnknown, onAckGap,
+  onDryCheck, onStillOn, onCloseUnknown, onAckGap, onCountStock,
 }) {
   const today = new Date();
 
@@ -210,6 +220,7 @@ export default function Dashboard({
           onDryCheck={onDryCheck}
           onAddEvents={onLogWetting}
           onAckGap={onAckGap}
+          onCountStock={onCountStock}
         />
       )}
 
@@ -551,7 +562,7 @@ export default function Dashboard({
           <div className="card" style={{ padding: 4 }}>
             {recentLogs.map((l) => {
               // Drinks, no-diaper toilet uses and notes aren't product rows.
-              const other = describeOther(l);
+              const other = describeOther(l, locations);
               if (other) {
                 const { Icon } = other;
                 return (

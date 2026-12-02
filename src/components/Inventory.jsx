@@ -1,5 +1,5 @@
 import React, { useState, useMemo } from 'react';
-import { Plus, Pencil, MinusCircle, PlusCircle, ArrowRightLeft, Package, ChevronDown, ChevronRight } from 'lucide-react';
+import { Plus, Pencil, MinusCircle, PlusCircle, ArrowRightLeft, Package, ChevronDown, ChevronRight, ClipboardCheck } from 'lucide-react';
 import { ProductThumb, Pill } from './Common';
 import { LocationIcon } from './LocationManager';
 import {
@@ -210,7 +210,7 @@ function GroupBlock({
 
 export default function Inventory({
   products, locations, thumbs, daysRemainingMap,
-  onAdd, onEdit, onLogQuick, onRestock, onMove, onPhotoTap,
+  onAdd, onEdit, onLogQuick, onRestock, onMove, onCount, onPhotoTap,
 }) {
   const [filter, setFilter] = useState('all');
   const [locationFilter, setLocationFilter] = useState('all');
@@ -264,7 +264,17 @@ export default function Inventory({
         display: 'flex', alignItems: 'center', justifyContent: 'space-between',
         marginBottom: 16, gap: 10,
       }}>
-        <span className="display" style={{ fontSize: 24 }}>Inventory</span>
+        <span className="display" style={{ fontSize: 24, flex: 1 }}>Inventory</span>
+        {/* Reset a location's numbers to what's physically there */}
+        {onCount && locations.length > 0 && (
+          <button
+            className="btn btn-ghost"
+            onClick={onCount}
+            style={{ padding: '8px 14px', fontSize: 13 }}
+          >
+            <ClipboardCheck size={15} /> Count
+          </button>
+        )}
         <button
           className="btn btn-primary"
           onClick={onAdd}

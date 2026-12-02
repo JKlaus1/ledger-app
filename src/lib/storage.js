@@ -106,6 +106,27 @@ export const removeLocation = (id) => deleteOne('locations', id);
 export const saveLog = (log) => putOne('logs', log);
 export const removeLog = (id) => deleteOne('logs', id);
 
+// Write a batch of products and logs in ONE transaction: either all of it
+// lands or none of it does. For actions that rewrite many records at once
+// (a stock count), so a failure part-way can't leave stock half-updated.
+export const saveProductsAndLogs = async (products = [], logs = []) => {
+  if (!products.length && !logs.length) return;
+  const db = await openDB();
+  await new Promise((resolve, reject) => {
+    const transaction = db.transaction(['products', 'logs'], 'readwrite');
+    transaction.oncomplete = () => resolve();
+    transaction.onerror = () => reject(transaction.error);
+    transaction.onabort = () => reject(transaction.error || new Error('Write aborted'));
+    try {
+      products.forEach((p) => transaction.objectStore('products').put(p));
+      logs.forEach((l) => transaction.objectStore('logs').put(l));
+    } catch (e) {
+      try { transaction.abort(); } catch { /* already finished */ }
+      reject(e);
+    }
+  });
+};
+
 // === Photo helpers (kept separate so we don't load big data URLs unnecessarily) ===
 // Returns { id, thumb, full } or null
 export const getPhoto = (productId) => getOne('photos', productId);
