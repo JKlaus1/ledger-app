@@ -1,7 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import { Check, GlassWater } from 'lucide-react';
 import { Modal } from './Common';
-import { uid, toLocalInputValue, fromLocalInputValue } from '../lib/helpers';
+import TimeField from './TimeField';
+import { uid } from '../lib/helpers';
 import { DRINK_KINDS, DRINK_SIZES, drinkSizeOz } from '../lib/intake';
 
 // DrinkForm — log a fluid intake (type: 'drink'). Free-standing and
@@ -12,7 +13,7 @@ export default function DrinkForm({ open, onClose, onSave, initial, presets = nu
   const [kind, setKind] = useState('water');
   const [size, setSize] = useState('medium');
   const [oz, setOz] = useState('');
-  const [at, setAt] = useState('');
+  const [at, setAt] = useState(Date.now());
   const [note, setNote] = useState('');
 
   useEffect(() => {
@@ -21,19 +22,19 @@ export default function DrinkForm({ open, onClose, onSave, initial, presets = nu
       setKind(initial.kind || 'water');
       setSize(initial.size || 'medium');
       setOz(initial.oz != null ? String(initial.oz) : '');
-      setAt(toLocalInputValue(initial.timestamp || Date.now()));
+      setAt(initial.timestamp || Date.now());
       setNote(initial.note || '');
     } else {
       setKind('water');
       setSize('medium');
       setOz('');
-      setAt(toLocalInputValue(Date.now()));
+      setAt(Date.now());
       setNote('');
     }
   }, [open, initial]);
 
   const submit = () => {
-    const ts = fromLocalInputValue(at) || Date.now();
+    const ts = Number.isFinite(at) ? at : Date.now();
     const exact = Number(oz);
     onSave({
       id: initial?.id || uid(),
@@ -120,15 +121,7 @@ export default function DrinkForm({ open, onClose, onSave, initial, presets = nu
           </p>
         </div>
 
-        <div>
-          <label className="label">When</label>
-          <input
-            className="input"
-            type="datetime-local"
-            value={at}
-            onChange={(e) => setAt(e.target.value)}
-          />
-        </div>
+        <TimeField label="When" value={at} onChange={setAt} fresh={!initial} />
 
         <div>
           <label className="label">Note (optional)</label>

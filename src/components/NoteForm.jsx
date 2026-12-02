@@ -1,9 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import { StickyNote } from 'lucide-react';
 import { Modal } from './Common';
-import {
-  uid, toLocalInputValue, fromLocalInputValue, productDisplayName,
-} from '../lib/helpers';
+import TimeField from './TimeField';
+import { uid, productDisplayName } from '../lib/helpers';
 import { CONTEXTS } from '../lib/session';
 
 // A note is its own kind of log (type: 'note'): a free-standing, timestamped
@@ -18,7 +17,7 @@ export default function NoteForm({
   open, onClose, onSave, locations, products, initial, context,
 }) {
   const [text, setText] = useState('');
-  const [at, setAt] = useState('');
+  const [at, setAt] = useState(Date.now());
   const [whereContext, setWhereContext] = useState('');
   const [place, setPlace] = useState('');
   const [locationId, setLocationId] = useState('');
@@ -27,13 +26,13 @@ export default function NoteForm({
     if (!open) return;
     if (initial) {
       setText(initial.text || '');
-      setAt(toLocalInputValue(initial.timestamp || Date.now()));
+      setAt(initial.timestamp || Date.now());
       setWhereContext(initial.context || '');
       setPlace(initial.place || '');
       setLocationId(initial.locationId || '');
     } else {
       setText('');
-      setAt(toLocalInputValue(Date.now()));
+      setAt(Date.now());
       setWhereContext(context?.context || '');
       setPlace('');
       setLocationId(context?.locationId || '');
@@ -48,7 +47,7 @@ export default function NoteForm({
 
   const submit = () => {
     if (!valid) return;
-    const ts = fromLocalInputValue(at) || Date.now();
+    const ts = Number.isFinite(at) ? at : Date.now();
     onSave({
       id: initial?.id || uid(),
       type: 'note',
@@ -104,15 +103,7 @@ export default function NoteForm({
           />
         </div>
 
-        <div>
-          <label className="label">When</label>
-          <input
-            className="input"
-            type="datetime-local"
-            value={at}
-            onChange={(e) => setAt(e.target.value)}
-          />
-        </div>
+        <TimeField label="When" value={at} onChange={setAt} fresh={!initial} />
 
         <div>
           <label className="label">Where were you? (optional)</label>

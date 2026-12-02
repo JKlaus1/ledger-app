@@ -10,6 +10,28 @@ import {
   formatDate, formatTime, dayKey, productDisplayName,
   formatDuration, wearDuration,
 } from '../lib/helpers';
+import { putOnIsLate, takeOffIsLate, offIsUnknown, logIsLate } from '../lib/catchup';
+
+// The time column for one entry. An entry written down well after the fact
+// carries a small "est." under its time — the time is a recollection.
+function TimeCell({ ts, estimated }) {
+  return (
+    <div style={{
+      width: 56, fontSize: 13, color: 'var(--ink-soft)',
+      paddingTop: 1, fontVariantNumeric: 'tabular-nums',
+    }}>
+      {formatTime(ts)}
+      {estimated && (
+        <div
+          title="Entered more than 15 minutes after it happened"
+          style={{ fontSize: 10, color: 'var(--ink-mute)', letterSpacing: '0.04em' }}
+        >
+          est.
+        </div>
+      )}
+    </div>
+  );
+}
 
 export default function History({
   logs, products, locations, thumbs,
@@ -204,12 +226,7 @@ export default function History({
                             display: 'flex', alignItems: 'flex-start', gap: 12,
                           }}
                         >
-                          <div style={{
-                            width: 56, fontSize: 13, color: 'var(--ink-soft)',
-                            paddingTop: 1, fontVariantNumeric: 'tabular-nums',
-                          }}>
-                            {formatTime(l.timestamp)}
-                          </div>
+                          <TimeCell ts={l.timestamp} estimated={logIsLate(l)} />
                           <div style={{ marginTop: 2, color: 'var(--primary)', flexShrink: 0 }}>
                             <Toilet size={16} />
                           </div>
@@ -245,12 +262,7 @@ export default function History({
                             display: 'flex', alignItems: 'flex-start', gap: 12,
                           }}
                         >
-                          <div style={{
-                            width: 56, fontSize: 13, color: 'var(--ink-soft)',
-                            paddingTop: 1, fontVariantNumeric: 'tabular-nums',
-                          }}>
-                            {formatTime(l.timestamp)}
-                          </div>
+                          <TimeCell ts={l.timestamp} estimated={logIsLate(l)} />
                           <div style={{ marginTop: 2, color: 'var(--primary)', flexShrink: 0 }}>
                             <GlassWater size={16} />
                           </div>
@@ -288,12 +300,7 @@ export default function History({
                             display: 'flex', alignItems: 'flex-start', gap: 12,
                           }}
                         >
-                          <div style={{
-                            width: 56, fontSize: 13, color: 'var(--ink-soft)',
-                            paddingTop: 1, fontVariantNumeric: 'tabular-nums',
-                          }}>
-                            {formatTime(l.timestamp)}
-                          </div>
+                          <TimeCell ts={l.timestamp} estimated={logIsLate(l)} />
                           <div style={{ marginTop: 2, color: 'var(--accent)', flexShrink: 0 }}>
                             <StickyNote size={16} />
                           </div>
@@ -343,12 +350,7 @@ export default function History({
                           display: 'flex', alignItems: 'flex-start', gap: 12,
                         }}
                       >
-                        <div style={{
-                          width: 56, fontSize: 13, color: 'var(--ink-soft)',
-                          paddingTop: 1, fontVariantNumeric: 'tabular-nums',
-                        }}>
-                          {formatTime(l.timestamp)}
-                        </div>
+                        <TimeCell ts={l.timestamp} estimated={isWearSession && putOnIsLate(l)} />
                         {p && (
                           <ProductThumb
                             product={p} thumbs={thumbs} size={24}
@@ -397,9 +399,13 @@ export default function History({
                                 {l.putOnAt && l.takenOffAt == null && (
                                   <span style={{ color: 'var(--primary)' }}>· on now</span>
                                 )}
-                                {wearDuration(l) != null && (
-                                  <span>· worn {formatDuration(wearDuration(l))}</span>
-                                )}
+                                {offIsUnknown(l) ? (
+                                  <span>· take-off not logged</span>
+                                ) : (wearDuration(l) != null && (
+                                  <span>
+                                    · worn {(putOnIsLate(l) || takeOffIsLate(l)) ? '~' : ''}{formatDuration(wearDuration(l))}
+                                  </span>
+                                ))}
                                 {l.performance === 'leak' && <span style={{ color: 'var(--danger)' }}>· Leaked</span>}
                                 {l.performance === 'dry' && <span style={{ color: 'var(--primary)' }}>· Stayed dry</span>}
                                 {l.booster && <span style={{ color: 'var(--accent)' }}>· +booster</span>}

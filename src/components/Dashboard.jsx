@@ -1,30 +1,96 @@
-import React, { useMemo, useState, useEffect } from 'react';
-import { Plus, ChevronRight, Sun, Moon, ArrowRight, Repeat, X, Clock, Droplets, StickyNote, GlassWater, Toilet, Pencil } from 'lucide-react';
+import React, { useMemo, useState, useEffect, useRef } from 'react';
+import {
+  Plus, ChevronRight, Sun, Moon, ArrowRight, Repeat, X, Clock, Droplets,
+  StickyNote, GlassWater, Toilet, Pencil, Check,
+} from 'lucide-react';
 import { ProductThumb, Eyebrow, SectionHeader, Pill } from './Common';
 import { LocationIcon } from './LocationManager';
-import { WettingSummary } from './WettingForm';
+import { WettingSummary, CapacityMeter, capacityRead } from './WettingForm';
+import CatchUpCard from './CatchUpCard';
+import QuickLog from './QuickLog';
 import {
   ABSORBENCY, formatDate, formatTime, isToday,
   productDisplayName, totalStock, formatDuration, wearDuration,
 } from '../lib/helpers';
 import { groupProducts, groupKeyOf } from '../lib/variants';
 import { isWearLog } from '../lib/session';
+import { getWettings, isToiletLog, toiletWhatLabel } from '../lib/wetting';
+import { isDrink, drinkKindLabel, drinkSizeLabel } from '../lib/intake';
+import {
+  catchUpState, quickDrinks, lastCheck,
+  putOnIsLate, takeOffIsLate, offIsUnknown, logIsLate,
+} from '../lib/catchup';
+
+// How a drink, a no-diaper toilet use, or a note reads in "Recent activity".
+// (Wears and moves are product rows and are handled where they render.)
+const describeOther = (l) => {
+  if (isDrink(l)) {
+    const amount = Number(l.oz) > 0
+      ? ` · ${l.oz}oz`
+      : (l.size ? ` · ${drinkSizeLabel(l.size).toLowerCase()}` : '');
+    return { Icon: GlassWater, tint: 'var(--primary)', title: `${drinkKindLabel(l.kind)}${amount}`, tag: 'Drink' };
+  }
+  if (isToiletLog(l)) {
+    const what = toiletWhatLabel(l.what);
+    return {
+      Icon: Toilet, tint: 'var(--primary)',
+      title: `Toilet use${what ? ` · ${what.toLowerCase()}` : ''}`, tag: 'No diaper',
+    };
+  }
+  if (l.type === 'note') {
+    return { Icon: StickyNote, tint: 'var(--accent)', title: l.text || 'Note', tag: 'Note' };
+  }
+  return null;
+};
+
+const stamp = (ts) => (
+  isToday(ts) ? `Today, ${formatTime(ts)}` : `${formatDate(ts)}, ${formatTime(ts)}`
+);
 
 export default function Dashboard({
   products, logs, locations, thumbs, activeWear,
+  drinkPresets, gapAckAt,
   onAddProduct, onAddLocation,
   onPutOn, onChangeOut, onTakeOff, onUndoWear, onLogWetting, onEditWear,
   onRestock, onMove, onAddNote, onAddDrink, onAddToilet, onPhotoTap,
+  // One-tap logging. Each returns a descriptor of what it just wrote (or
+  // null), which drives the "Add detail · Undo" strip.
+  onQuickWet, onQuickToilet, onQuickDrink, onEditQuick, onUndoQuick,
+  // Catch-up answers.
+  onDryCheck, onStillOn, onCloseUnknown, onAckGap,
 }) {
   const today = new Date();
 
-  // Tick every minute so the "worn for…" duration stays fresh
-  const [, setTick] = useState(0);
+  // Tick every minute so the "worn for…" duration and the catch-up prompts
+  // stay fresh while a diaper is on.
+  const [tick, setTick] = useState(0);
   useEffect(() => {
     if (!activeWear) return;
     const t = setInterval(() => setTick((n) => n + 1), 60000);
     return () => clearInterval(t);
   }, [activeWear]);
+
+  // The entry most recently made with one tap, kept briefly so it can be
+  // detailed or undone.
+  const [lastQuick, setLastQuick] = useState(null);
+  useEffect(() => {
+    if (!lastQuick) return undefined;
+    const t = setTimeout(() => setLastQuick(null), 15000);
+    return () => clearTimeout(t);
+  }, [lastQuick]);
+
+  // One tap means one entry: a second tap landing within a moment of the
+  // first is a bounce or a slip, not a second wetting.
+  const lastTapAt = useRef(0);
+  const quick = (fn) => (...args) => {
+    const t = Date.now();
+    if (t - lastTapAt.current < 700) return;
+    lastTapAt.current = t;
+    const made = fn ? fn(...args) : null;
+    setLastQuick(made || null);
+  };
+  const editQuick = (q) => { setLastQuick(null); if (onEditQuick) onEditQuick(q); };
+  const undoQuick = (q) => { setLastQuick(null); if (onUndoQuick) onUndoQuick(q); };
 
   // Wear logs only — diapers actually put on. Notes, drinks, toilet logs and
   // moves are not "uses" and must not inflate the today / most-used counts.
@@ -56,6 +122,25 @@ export default function Dashboard({
       .filter((g) => g && g.total > 0)
       .slice(0, 3);
   }, [wearLogs, products]);
+
+  // Has the log probably fallen behind? At most one prompt at a time.
+  const catchUp = useMemo(
+    () => catchUpState({ logs, activeWear, now: Date.now(), gapAckAt }),
+    // `tick` is here so the answer is re-evaluated as time passes.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [logs, activeWear, gapAckAt, tick]
+  );
+
+  // The drinks worth offering as one-tap repeats.
+  const drinkChoices = useMemo(() => quickDrinks(logs, drinkPresets), [logs, drinkPresets]);
+
+  // Live capacity read for the diaper that's on — the same number the diaper
+  // log shows, so one-tap entries still get the "nearing its limit" heads-up.
+  const wornProduct = activeWear ? products.find((p) => p.id === activeWear.productId) : null;
+  const capacity = useMemo(
+    () => (activeWear ? capacityRead(activeWear, wornProduct, logs, products) : null),
+    [activeWear, wornProduct, logs, products]
+  );
 
   const recentLogs = [...logs]
     .sort((a, b) => b.timestamp - a.timestamp)
@@ -104,8 +189,30 @@ export default function Dashboard({
     );
   }
 
+  // A wear that was never closed isn't one to keep logging against: no
+  // one-tap wettings on it, and a toilet use is filed as "nothing on".
+  const abandoned = catchUp?.kind === 'abandoned';
+  const wearingNow = !!activeWear && !abandoned;
+
   return (
-    <div style={{ display: 'grid', gap: 36 }}>
+    // minmax(0, 1fr): let the single column shrink to the screen even when a
+    // child (the side-scrolling drinks row) has a wide natural width.
+    <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 36 }}>
+      {/* Catch-up prompt — only when the log looks like it has fallen behind */}
+      {catchUp && (
+        <CatchUpCard
+          state={catchUp}
+          wear={activeWear}
+          onStillOn={onStillOn}
+          onChangeOut={onChangeOut}
+          onTakeOff={onTakeOff}
+          onCloseUnknown={onCloseUnknown}
+          onDryCheck={onDryCheck}
+          onAddEvents={onLogWetting}
+          onAckGap={onAckGap}
+        />
+      )}
+
       {/* Today summary */}
       <section>
         <Eyebrow>{today.toLocaleDateString(undefined, { weekday: 'long' })} · {formatDate(today)}</Eyebrow>
@@ -125,35 +232,64 @@ export default function Dashboard({
         </div>
       </section>
 
-      <div style={{ display: 'flex', gap: 8 }}>
-        <button
-          className="btn btn-ghost"
-          onClick={() => onAddNote()}
-          style={{ flex: 1 }}
-        >
-          <StickyNote size={15} /> Note
-        </button>
-        <button
-          className="btn btn-ghost"
-          onClick={() => onAddDrink && onAddDrink()}
-          style={{ flex: 1 }}
-        >
-          <GlassWater size={15} /> Drink
-        </button>
-        <button
-          className="btn btn-ghost"
-          onClick={() => onAddToilet && onAddToilet()}
-          style={{ flex: 1 }}
-        >
-          <Toilet size={15} /> Toilet
-        </button>
+      <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 12 }}>
+        <div style={{ display: 'flex', gap: 8 }}>
+          <button
+            className="btn btn-ghost"
+            onClick={() => onAddNote()}
+            style={{ flex: 1 }}
+          >
+            <StickyNote size={15} /> Note
+          </button>
+          <button
+            className="btn btn-ghost"
+            onClick={() => onAddDrink && onAddDrink()}
+            style={{ flex: 1 }}
+          >
+            <GlassWater size={15} /> Drink
+          </button>
+          <button
+            className="btn btn-ghost"
+            onClick={() => onAddToilet && onAddToilet()}
+            style={{ flex: 1 }}
+          >
+            <Toilet size={15} /> Toilet
+          </button>
+        </div>
+
+        {/* The same things minus the form: one tap, stamped now. Sits above
+            the "Right now" card so the buttons are on screen without
+            scrolling, with that card just below showing the result. */}
+        <QuickLog
+          wearing={wearingNow}
+          drinks={drinkChoices}
+          wetNote={capacity && ['watch', 'over'].includes(capacity.status.level) ? (
+            <CapacityMeter
+              load={capacity.load}
+              status={capacity.status}
+              isOn
+              sourceLabel={capacity.basis?.label}
+              boosted={!!capacity.basis?.boosted}
+            />
+          ) : null}
+          onWet={quick(onQuickWet)}
+          onDrink={quick(onQuickDrink)}
+          onToilet={quick((what) => onQuickToilet && onQuickToilet(what, wearingNow))}
+          last={lastQuick}
+          onEdit={editQuick}
+          onUndo={undoQuick}
+        />
       </div>
 
       {/* Currently wearing */}
       {activeWear && (() => {
-        const wp = products.find((p) => p.id === activeWear.productId);
+        const wp = wornProduct;
         const loc = locations.find((l) => l.id === activeWear.locationId);
         const dur = formatDuration(Date.now() - activeWear.putOnAt) || 'a moment';
+        // Show the last check-in only while it's the latest word on this wear.
+        const checked = lastCheck(activeWear);
+        const lastEventAt = getWettings(activeWear).reduce((t, w) => Math.max(t, w.at || 0), 0);
+        const showCheck = checked != null && checked >= lastEventAt;
         return (
           <section>
             <Eyebrow>Right now</Eyebrow>
@@ -185,13 +321,27 @@ export default function Dashboard({
                   }}>
                     <Clock size={12} />
                     <span>On for {dur}</span>
-                    <span>· since {formatTime(activeWear.putOnAt)}</span>
+                    <span>
+                      · since {putOnIsLate(activeWear) ? '~' : ''}
+                      {isToday(activeWear.putOnAt)
+                        ? formatTime(activeWear.putOnAt)
+                        : `${formatDate(activeWear.putOnAt)}, ${formatTime(activeWear.putOnAt)}`}
+                    </span>
                     {activeWear.period === 'night'
                       ? <><span>·</span><Moon size={12} /></>
                       : <><span>·</span><Sun size={12} /></>}
                     {loc && <><span>·</span><LocationIcon name={loc.icon} size={12} /><span>{loc.name}</span></>}
                   </div>
                   <WettingSummary log={activeWear} compact style={{ marginTop: 6, fontSize: 12.5 }} />
+                  {showCheck && (
+                    <div style={{
+                      fontSize: 12, color: 'var(--ink-soft)', marginTop: 5,
+                      display: 'flex', alignItems: 'center', gap: 5,
+                    }}>
+                      <Check size={12} style={{ color: 'var(--primary)' }} />
+                      <span>Nothing new as of {formatTime(checked)}</span>
+                    </div>
+                  )}
                 </div>
                 <button
                   className="btn-icon"
@@ -203,13 +353,24 @@ export default function Dashboard({
                 </button>
               </div>
 
-              {/* Log a wetting on the diaper that's on right now */}
+              {capacity && (
+                <CapacityMeter
+                  load={capacity.load}
+                  status={capacity.status}
+                  isOn
+                  sourceLabel={capacity.basis?.label}
+                  boosted={!!capacity.basis?.boosted}
+                />
+              )}
+
+              {/* The full diaper log — for a BM, an earlier time, or detail
+                  that a single tap above can't carry. */}
               <button
                 className="btn btn-ghost"
                 onClick={() => onLogWetting(activeWear)}
                 style={{ width: '100%', marginTop: 14 }}
               >
-                <Droplets size={15} /> Log a wetting
+                <Droplets size={15} /> Open the diaper log
               </button>
 
               <button
@@ -389,6 +550,46 @@ export default function Dashboard({
           />
           <div className="card" style={{ padding: 4 }}>
             {recentLogs.map((l) => {
+              // Drinks, no-diaper toilet uses and notes aren't product rows.
+              const other = describeOther(l);
+              if (other) {
+                const { Icon } = other;
+                return (
+                  <div
+                    key={l.id}
+                    className="row-divider"
+                    style={{
+                      padding: '12px 14px',
+                      display: 'flex', alignItems: 'center', gap: 12,
+                    }}
+                  >
+                    <div style={{
+                      width: 28, height: 28, borderRadius: 6, flexShrink: 0,
+                      background: 'var(--surface-2)', color: other.tint,
+                      display: 'flex', alignItems: 'center', justifyContent: 'center',
+                    }}>
+                      <Icon size={15} />
+                    </div>
+                    <div style={{ flex: 1, minWidth: 0 }}>
+                      <div style={{
+                        fontSize: 14, whiteSpace: 'nowrap',
+                        overflow: 'hidden', textOverflow: 'ellipsis',
+                      }}>
+                        {other.title}
+                      </div>
+                      <div style={{
+                        fontSize: 12, color: 'var(--ink-mute)',
+                        display: 'flex', alignItems: 'center', gap: 6, marginTop: 2,
+                        flexWrap: 'wrap',
+                      }}>
+                        <span>{logIsLate(l) ? '~' : ''}{stamp(l.timestamp)}</span>
+                        <span>· {other.tag}</span>
+                      </div>
+                    </div>
+                  </div>
+                );
+              }
+
               const p = products.find((x) => x.id === l.productId);
               const isMove = l.type === 'move';
               const fromLoc = isMove ? locations.find((loc) => loc.id === l.fromLocationId) : null;
@@ -430,16 +631,18 @@ export default function Dashboard({
                       ) : (
                         <>
                           {l.period === 'night' ? <Moon size={11} /> : <Sun size={11} />}
-                          <span>
-                            {isToday(l.timestamp) ? `Today, ${formatTime(l.timestamp)}` : `${formatDate(l.timestamp)}, ${formatTime(l.timestamp)}`}
-                          </span>
+                          <span>{putOnIsLate(l) ? '~' : ''}{stamp(l.timestamp)}</span>
                           {useLoc && <span>· {useLoc.name}</span>}
                           {l.putOnAt && l.takenOffAt == null && (
                             <span style={{ color: 'var(--primary)' }}>· on now</span>
                           )}
-                          {wearDuration(l) != null && (
-                            <span>· worn {formatDuration(wearDuration(l))}</span>
-                          )}
+                          {offIsUnknown(l) ? (
+                            <span>· take-off not logged</span>
+                          ) : (wearDuration(l) != null && (
+                            <span>
+                              · worn {(putOnIsLate(l) || takeOffIsLate(l)) ? '~' : ''}{formatDuration(wearDuration(l))}
+                            </span>
+                          ))}
                           <WettingSummary log={l} compact style={{ fontSize: 12 }} />
                         </>
                       )}

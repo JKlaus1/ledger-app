@@ -57,7 +57,9 @@ export default function LogForm({
           locationId: initial.locationId || '',
           timestamp: initial.timestamp,
           period: initial.period,
-          performance: initial.performance || 'used',
+          // '' = never recorded (still on, or closed without a known
+          // take-off). Editing something else must not invent an answer.
+          performance: initial.performance || '',
           notes: initial.notes || '',
           decrementInventory: false,
           takenOffAt: initial.takenOffAt || null,
@@ -114,12 +116,25 @@ export default function LogForm({
       locationId: form.locationId,
       timestamp: form.timestamp,
       period: form.period,
-      performance: form.performance,
+      performance: form.performance || null,
       notes: form.notes.trim(),
     };
     if (initial?.putOnAt) out.putOnAt = form.timestamp;
     if (isCompleted) {
-      out.takenOffAt = Math.max(form.takenOffAt || initial.takenOffAt, form.timestamp);
+      // A wear closed without a known take-off keeps takenOffAt pinned to its
+      // put-on time (zero length) until a real time is entered here; entering
+      // one clears the flag and counts as written down now.
+      const offEntered = !!initial.offUnknown
+        && Number.isFinite(form.takenOffAt) && form.takenOffAt !== initial.takenOffAt;
+      if (initial.offUnknown && !offEntered) {
+        out.takenOffAt = form.timestamp;
+      } else {
+        out.takenOffAt = Math.max(form.takenOffAt || initial.takenOffAt, form.timestamp);
+        if (offEntered) {
+          out.offUnknown = false;
+          out.offLoggedAt = Date.now();
+        }
+      }
       out.activity = form.activity || null;
       out.core = form.core || null;
       out.tapes = form.tapes || null;
@@ -267,6 +282,12 @@ export default function LogForm({
                 value={toLocalInputValue(form.takenOffAt || initial.takenOffAt)}
                 onChange={(e) => update('takenOffAt', fromLocalInputValue(e.target.value))}
               />
+              {initial.offUnknown && (
+                <p style={{ fontSize: 11, color: 'var(--ink-mute)', marginTop: 6, fontStyle: 'italic' }}>
+                  The take-off was never logged, so this just mirrors the put-on
+                  time. Set it here if you know when it came off.
+                </p>
+              )}
             </div>
 
             {isLeak && (

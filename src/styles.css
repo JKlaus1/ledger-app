@@ -316,3 +316,59 @@ button { font-family: inherit; }
   font-family: inherit;
 }
 .location-selector:hover { border-color: var(--ink-soft); }
+
+/* ---- One-tap logging & catch-up ---------------------------------------- */
+
+/* A big thumb-sized button that logs on a single tap (wetting amounts on the
+   Today card). Inverts while pressed so the tap visibly registers. */
+.quick-btn {
+  font-family: inherit; font-size: 14px; font-weight: 500;
+  padding: 13px 10px; min-height: 48px;
+  border: 1px solid var(--line); border-radius: 8px;
+  background: var(--surface); color: var(--ink);
+  cursor: pointer; transition: background 0.12s, color 0.12s, border-color 0.12s;
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  line-height: 1.2; width: 100%;
+}
+.quick-btn:active { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+
+/* Smaller pill version for the repeat-a-drink / toilet rows. */
+.quick-chip {
+  font-family: inherit; font-size: 13px; font-weight: 500;
+  padding: 9px 13px; min-height: 40px;
+  border: 1px solid var(--line); border-radius: 999px;
+  background: var(--surface); color: var(--ink);
+  cursor: pointer; transition: background 0.12s, color 0.12s, border-color 0.12s;
+  display: inline-flex; align-items: center; gap: 6px;
+  white-space: nowrap; line-height: 1.2;
+}
+.quick-chip:active { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+
+/* Hover only where there's a real pointer — on a touch screen a hover style
+   sticks to the last button tapped and reads as "selected". */
+@media (hover: hover) {
+  .quick-btn:hover, .quick-chip:hover { border-color: var(--ink-soft); }
+}
+
+/* "Just logged — Add detail · Undo" strip shown after a one-tap entry. */
+.quick-strip {
+  display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+  padding: 8px 10px; border-radius: 8px;
+  background: var(--surface-2); font-size: 12.5px; color: var(--ink-soft);
+  animation: fadeIn 0.2s ease-out;
+}
+.quick-strip-action {
+  font-family: inherit; font-size: 12.5px; font-weight: 600;
+  background: none; border: none; cursor: pointer;
+  color: var(--ink); padding: 6px 4px; text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+/* Disclosure row for the optional part of a form. */
+.detail-toggle {
+  font-family: inherit; font-size: 13.5px; font-weight: 500;
+  display: flex; align-items: center; gap: 8px; width: 100%;
+  padding: 10px 2px; background: none; border: none;
+  border-top: 1px solid var(--line-soft); border-bottom: 1px solid var(--line-soft);
+  color: var(--ink); cursor: pointer; text-align: left;
+}

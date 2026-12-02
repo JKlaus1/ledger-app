@@ -1,10 +1,10 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { Sun, Moon, Check, Package, MapPin } from 'lucide-react';
 import { Modal, ProductThumb } from './Common';
 import { LocationIcon } from './LocationManager';
+import TimeField from './TimeField';
 import {
   ABSORBENCY, uid, guessPeriod,
-  toLocalInputValue, fromLocalInputValue,
   stockAt, totalStock,
 } from '../lib/helpers';
 import { CONTEXTS } from '../lib/session';
@@ -20,35 +20,59 @@ import { groupProducts } from '../lib/variants';
 //   'location' — pick a location first, then see only what's in stock
 //                there. Handy when you know where you're grabbing from but
 //                not which variant is left.
+//
+// `defaultPutOnAt` pre-fills the put-on time. A change-out passes the time
+// the old one came off, so catching up on a change made hours ago only means
+// entering that time once.
 export default function WearForm({
   open, onClose, onSave, products, locations, defaultProductId, title,
+  defaultPutOnAt = null,
 }) {
+  // Only treat the handed-in time as "back-dated" if it's meaningfully in the
+  // past; a change-out happening right now should still track the clock.
+  const startBackdated = useMemo(
+    () => Number.isFinite(defaultPutOnAt) && Date.now() - defaultPutOnAt > 2 * 60 * 1000,
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [open, defaultPutOnAt]
+  );
+  const startTime = () => (startBackdated ? defaultPutOnAt : Date.now());
+
   const makeBlank = () => ({
     productId: defaultProductId || (products[0]?.id || ''),
     locationId: '', // ALWAYS ASK — no default
-    putOnAt: Date.now(),
-    period: guessPeriod(Date.now()),
+    putOnAt: startTime(),
+    period: guessPeriod(startTime()),
     booster: false,
     context: '',
     notes: '',
   });
   const [form, setForm] = useState(makeBlank());
   const [mode, setMode] = useState('product');
+  // Day/night follows the put-on time until the user picks one themselves.
+  const [periodTouched, setPeriodTouched] = useState(false);
 
   useEffect(() => {
     if (open) {
       setMode('product');
+      setPeriodTouched(false);
       setForm({
         ...makeBlank(),
         productId: defaultProductId || (products[0]?.id || ''),
-        putOnAt: Date.now(),
-        period: guessPeriod(Date.now()),
+        putOnAt: startTime(),
+        period: guessPeriod(startTime()),
       });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, defaultProductId]);
+  }, [open, defaultProductId, defaultPutOnAt]);
 
   const update = (k, v) => setForm((f) => ({ ...f, [k]: v }));
+
+  const setPutOnAt = (t) => setForm((f) => ({
+    ...f,
+    putOnAt: t,
+    period: periodTouched ? f.period : guessPeriod(t),
+  }));
+  const setPeriod = (p) => { setPeriodTouched(true); update('period', p); };
 
   // Switching modes only touches the product/location picks — time, period,
   // booster, context and notes carry over untouched either way.
@@ -124,6 +148,7 @@ export default function WearForm({
       putOnAt: form.putOnAt,
       takenOffAt: null,
       timestamp: form.putOnAt, // kept in sync with put-on for sorting/filtering
+      loggedAt: Date.now(), // when this was written down (vs. when it went on)
       period: form.period,
       performance: null, // recorded at take-off
       booster: !!form.booster,
@@ -345,14 +370,12 @@ export default function WearForm({
           </>
         )}
 
-        <div>
-          <label className="label">When did you put it on?</label>
-          <input
-            className="input" type="datetime-local"
-            value={toLocalInputValue(form.putOnAt)}
-            onChange={(e) => update('putOnAt', fromLocalInputValue(e.target.value))}
-          />
-        </div>
+        <TimeField
+          label="When did you put it on?"
+          value={form.putOnAt}
+          onChange={setPutOnAt}
+          fresh={!startBackdated}
+        />
 
         <div>
           <label className="label">Period</label>
@@ -360,14 +383,14 @@ export default function WearForm({
             <button
               type="button" style={{ flex: 1 }}
               className={`seg-btn ${form.period === 'day' ? 'active' : ''}`}
-              onClick={() => update('period', 'day')}
+              onClick={() => setPeriod('day')}
             >
               <Sun size={14} /> Daytime
             </button>
             <button
               type="button" style={{ flex: 1 }}
               className={`seg-btn ${form.period === 'night' ? 'active' : ''}`}
-              onClick={() => update('period', 'night')}
+              onClick={() => setPeriod('night')}
             >
               <Moon size={14} /> Overnight
             </button>

@@ -1,4 +1,4 @@
-import React, { useMemo } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   BarChart, Bar, XAxis, YAxis, ResponsiveContainer, Tooltip,
   PieChart, Pie, Cell,
@@ -18,6 +18,7 @@ import {
   LEAK_ESCAPE, LEAK_SEVERITY, isWearLog, WICKING, wickingLabel,
 } from '../lib/session';
 import { isDrink, DRINK_KINDS, drinkKindLabel, drinkVolumeOz } from '../lib/intake';
+import { eventIsLate } from '../lib/catchup';
 
 export default function Insights({ products, logs, locations, thumbs, daysRemainingMap, drinkPresets = null }) {
   // Filter out moves - they're inventory transfers, not consumption
@@ -62,11 +63,12 @@ export default function Insights({ products, logs, locations, thumbs, daysRemain
     ];
   }, [usageLogs]);
 
-  // Average time worn per period, from completed wear sessions
+  // Average time worn per period, from completed wear sessions. A wear that
+  // was closed without a known take-off time has no real duration — skip it.
   const avgWornByPeriod = useMemo(() => {
     const calc = (period) => {
       const durs = usageLogs
-        .filter((l) => l.putOnAt && l.takenOffAt != null && l.period === period)
+        .filter((l) => l.putOnAt && l.takenOffAt != null && !l.offUnknown && l.period === period)
         .map((l) => l.takenOffAt - l.putOnAt)
         .filter((d) => d > 0);
       if (!durs.length) return null;
@@ -154,17 +156,27 @@ export default function Insights({ products, logs, locations, thumbs, daysRemain
   );
 
   // Wetting distribution by hour of day (0–23), across every session.
+  //
+  // A wetting written down well after the fact has a remembered time, not a
+  // read one, and remembered times drift toward round hours — so by default
+  // those are left out of this chart. (Entries from before entry times were
+  // recorded can't be told apart and are all kept.)
+  const [includeLateHours, setIncludeLateHours] = useState(false);
   const wettingByHour = useMemo(() => {
     const hours = Array.from({ length: 24 }, (_, h) => ({ hour: h, count: 0 }));
+    let late = 0;
     usageLogs.filter((l) => l.putOnAt).forEach((l) => {
       getWettings(l).forEach((w) => {
         if (eventKind(w) !== 'wet') return;
+        const isLate = eventIsLate(w);
+        if (isLate) late += 1;
+        if (isLate && !includeLateHours) return;
         const h = new Date(w.at).getHours();
         if (h >= 0 && h < 24) hours[h].count += 1;
       });
     });
-    return hours;
-  }, [usageLogs]);
+    return { hours, late };
+  }, [usageLogs, includeLateHours]);
 
   // Booster effect: leak rate and average load with vs. without a booster.
   const boosterEffect = useMemo(() => {
@@ -640,7 +652,7 @@ export default function Insights({ products, logs, locations, thumbs, daysRemain
             </p>
             <div className="card" style={{ padding: 16 }}>
               <ResponsiveContainer width="100%" height={170}>
-                <BarChart data={wettingByHour} margin={{ top: 8, right: 4, left: -16, bottom: 0 }}>
+                <BarChart data={wettingByHour.hours} margin={{ top: 8, right: 4, left: -16, bottom: 0 }}>
                   <XAxis
                     dataKey="hour" tick={{ fontSize: 10, fill: '#8A8478' }}
                     axisLine={{ stroke: '#DDD6C5' }} tickLine={false}
@@ -662,6 +674,24 @@ export default function Insights({ products, logs, locations, thumbs, daysRemain
                 </BarChart>
               </ResponsiveContainer>
             </div>
+            {wettingByHour.late > 0 && (
+              <p style={{ fontSize: 11, color: 'var(--ink-mute)', marginTop: 8 }}>
+                {includeLateHours
+                  ? `Includes ${wettingByHour.late} wetting${wettingByHour.late !== 1 ? 's' : ''} entered more than 15 min after the fact — those times are estimates. `
+                  : `${wettingByHour.late} wetting${wettingByHour.late !== 1 ? 's' : ''} entered more than 15 min after the fact ${wettingByHour.late !== 1 ? 'are' : 'is'} left out — those times are estimates. `}
+                <button
+                  type="button"
+                  onClick={() => setIncludeLateHours((v) => !v)}
+                  style={{
+                    background: 'none', border: 'none', padding: 0, cursor: 'pointer',
+                    font: 'inherit', color: 'var(--ink)', textDecoration: 'underline',
+                    textUnderlineOffset: 3,
+                  }}
+                >
+                  {includeLateHours ? 'Leave them out' : 'Include them'}
+                </button>
+              </p>
+            )}
           </div>
 
           {/* Capacity before leak, per product */}

@@ -1,9 +1,9 @@
 import React, { useState, useEffect } from 'react';
 import { Check, ArrowRight } from 'lucide-react';
 import { Modal } from './Common';
+import TimeField from './TimeField';
 import {
-  PERFORMANCE, toLocalInputValue, fromLocalInputValue,
-  productDisplayName, formatDuration,
+  PERFORMANCE, productDisplayName, formatDuration,
 } from '../lib/helpers';
 import {
   CHANGE_REASONS, SKIN_STATES, ACTIVITY_LEVELS, CORE_CONDITIONS, TAPE_STATES,
@@ -71,6 +71,7 @@ export default function TakeOffForm({
       {
         ...entry,
         takenOffAt: effectiveOff,
+        offLoggedAt: Date.now(), // when the take-off was written down
         performance,
         activity: activity || null,
         core: core || null,
@@ -113,14 +114,13 @@ export default function TakeOffForm({
           </div>
         </div>
 
-        <div>
-          <label className="label">When did you take it off?</label>
-          <input
-            className="input" type="datetime-local"
-            value={toLocalInputValue(effectiveOff)}
-            onChange={(e) => setTakenOffAt(fromLocalInputValue(e.target.value))}
-          />
-        </div>
+        <TimeField
+          label="When did you take it off?"
+          value={effectiveOff}
+          onChange={setTakenOffAt}
+          min={putOnAt}
+          fresh
+        />
 
         <div>
           <label className="label">How did it perform?</label>

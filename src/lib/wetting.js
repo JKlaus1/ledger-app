@@ -9,6 +9,8 @@
 //   kind — 'wet' (default, in-diaper wetting) · 'bm' (mess in the diaper) ·
 //          'toilet' (got to the toilet; the diaper came off and back on).
 //          Older entries have no kind and are treated as 'wet'.
+//   loggedAt — optional: when the entry was written down, as opposed to `at`
+//          (when it happened). Older entries have none. See lib/catchup.js.
 //   control — for wet/bm: 'voluntary' · 'couldnt_hold' · 'accident'.
 //   toiletWhat — for toilet: 'pee' · 'bm' · 'both'.
 //

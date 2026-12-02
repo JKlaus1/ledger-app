@@ -1,9 +1,12 @@
 import React, { useState, useEffect } from 'react';
-import { Check, X, Droplets, Droplet, Pencil, AlertTriangle, ShieldCheck, Toilet } from 'lucide-react';
-import { Modal } from './Common';
 import {
-  uid, toLocalInputValue, fromLocalInputValue,
-  productDisplayName, formatTime, formatDuration, wearDuration,
+  Check, X, Droplets, Droplet, Pencil, AlertTriangle, ShieldCheck, Toilet,
+  ChevronDown, ChevronRight,
+} from 'lucide-react';
+import { Modal } from './Common';
+import TimeField from './TimeField';
+import {
+  uid, productDisplayName, formatTime, formatDuration, wearDuration,
 } from '../lib/helpers';
 import {
   WETNESS, DIAPER_FEEL, CORE_FEEL, POSTURES, LIE_POSITIONS, EVENT_KINDS, CONTROL_LEVELS, TOILET_WHAT,
@@ -14,6 +17,8 @@ import {
 } from '../lib/wetting';
 import { TAPE_STATES, tapeLabel } from '../lib/session';
 import { groupKeyOf } from '../lib/variants';
+import { eventIsLate, offIsUnknown } from '../lib/catchup';
+import { kvGet, kvSet } from '../lib/storage';
 
 // One-line description of a single event for the logged-so-far list.
 function describeEvent(w) {
@@ -93,11 +98,58 @@ export function WettingSummary({ log, compact = false, style = {} }) {
   );
 }
 
+const TYPE_PLURAL = { brief: 'briefs', pullup: 'pull-ups', pad: 'pads', booster: 'boosters' };
+
+// Live capacity read for one wear session. Sessions worn with a booster hold
+// more than the bare diaper, so history is compared booster-to-booster: a
+// boosted ceiling never inflates a bare wear's basis, and vice versa. Basis
+// ladder, most to least specific:
+//   1. this product, same booster state
+//   2. its variant group (variants share performance stats), same state
+//   3. same product TYPE across the stash, same state — dry ceiling only,
+//      so one weak product's leak floor can't cry wolf for everything,
+//      and a pull-up is never held to a premium brief's number
+//   4. boosted wear only: the bare diaper's own dry ceiling — a booster
+//      holds at least what the diaper held alone, so this only ever
+//      warns early, never late
+// Shared by the diaper log and the Today card so both read the same number.
+// `wettings` overrides the session's own list (the form passes its live copy).
+export function capacityRead(entry, product, logs = [], products = [], wettings = null) {
+  if (!entry) return { stats: wettingStats(null), load: 0, status: { level: 'none' }, basis: null };
+  const stats = wettingStats(wettings ? { ...entry, wettings } : entry);
+  const withBooster = !!entry.booster;
+  const gKey = product ? groupKeyOf(product) : null;
+  const groupIds = gKey
+    ? products.filter((p) => groupKeyOf(p) === gKey).map((p) => p.id)
+    : [entry.productId];
+
+  const own = capacityProfile(logs, entry.productId, entry.id, { booster: withBooster });
+  const grp = groupCapacityProfile(logs, groupIds, entry.id, { booster: withBooster });
+  const typed = globalCapacity(logs, entry.id, {
+    booster: withBooster, type: product?.type || null, products,
+  });
+  const bareOwn = withBooster
+    ? capacityProfile(logs, entry.productId, entry.id, { booster: false })
+    : null;
+
+  const ladder = [
+    { p: own, label: 'this diaper', boosted: withBooster },
+    { p: grp, label: "this diaper's variants", boosted: withBooster },
+    { p: { dryCeiling: typed.dryCeiling }, label: `similar ${TYPE_PLURAL[product?.type] || 'diapers'}`, boosted: withBooster },
+    ...(withBooster && bareOwn
+      ? [{ p: { dryCeiling: bareOwn.dryCeiling }, label: 'this diaper without a booster', boosted: false }]
+      : []),
+  ];
+  const basis = ladder.find((x) => hasCapacitySignal(x.p)) || null;
+  const status = capacityStatus(stats.load, basis ? basis.p : null, null);
+  return { stats, load: stats.load, status, basis };
+}
+
 // CapacityMeter — how close this diaper's running load is to where it (or
 // similar diapers) have historically leaked. Quiet when there's no basis yet.
 // `sourceLabel` names whose history the ceiling came from; `boosted` marks
 // that the comparison is against booster-assisted wears.
-function CapacityMeter({ load, status, isOn, sourceLabel, boosted }) {
+export function CapacityMeter({ load, status, isOn, sourceLabel, boosted }) {
   if (status.level === 'none' || load <= 0) return null;
 
   const palette = {
@@ -162,10 +214,26 @@ function OptionGrid({ options, value, onPick, cols = 2 }) {
   );
 }
 
+// Remembers whether the optional detail was left open, so the form comes back
+// the way it was last used. On-device preference; rides along in backups.
+const DETAIL_PREF_KEY = 'wettingDetailOpen';
+
 // WettingForm — add / edit / remove events on a single wear session.
-export default function WettingForm({ open, onClose, entry, product, onSave, logs = [], products = [] }) {
+//
+// Only what's needed to record an event is asked up front — what happened,
+// when, and how much. Everything else sits behind "More detail", so a quick
+// entry is a couple of taps and the detail is still there when wanted.
+// `editEventId` opens the form straight onto one existing event (used by the
+// Today card's "Add detail" after a one-tap entry).
+export default function WettingForm({
+  open, onClose, entry, product, onSave, logs = [], products = [], editEventId = null,
+}) {
   const [list, setList] = useState([]);
   const [editingId, setEditingId] = useState(null);
+  const [detailOpen, setDetailOpen] = useState(false);
+  // Bumped whenever the entry being added/edited changes, so the time field
+  // starts over (back to "Now" for a new entry, pinned for an existing one).
+  const [formKey, setFormKey] = useState(0);
   const [kind, setKind] = useState('wet');
   const [at, setAt] = useState(Date.now());
   const [amount, setAmount] = useState('');
@@ -198,17 +266,54 @@ export default function WettingForm({ open, onClose, entry, product, onSave, log
     setAsleep(false);
     setToiletWhat('');
     setNote('');
+    setFormKey((k) => k + 1);
+  };
+
+  const loadRow = (w) => {
+    setEditingId(w.id);
+    setKind(eventKind(w));
+    setAt(w.at || Date.now());
+    setAmount(w.amount || '');
+    setFeel(w.feel || '');
+    setCore(w.core || '');
+    setTapes(w.tapes || '');
+    setPosture(w.posture || '');
+    setLieSide(w.lieSide || '');
+    setControl(w.control || '');
+    setAsleep(!!w.asleep);
+    setToiletWhat(w.toiletWhat || '');
+    setNote(w.note || '');
+    setFormKey((k) => k + 1);
   };
 
   useEffect(() => {
-    if (open && entry) {
-      setList(getWettings(entry));
+    if (!(open && entry)) return undefined;
+    let cancelled = false;
+    const current = getWettings(entry);
+    setList(current);
+    const target = editEventId ? current.find((w) => w.id === editEventId) : null;
+    if (target) {
+      // Opened to add detail to one event — show the detail.
+      loadRow(target);
+      setDetailOpen(true);
+    } else {
       resetSubForm();
+      setDetailOpen(false);
+      kvGet(DETAIL_PREF_KEY)
+        .then((v) => { if (!cancelled && v === true) setDetailOpen(true); })
+        .catch(() => {});
     }
+    return () => { cancelled = true; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, entry?.id]);
+  }, [open, entry?.id, editEventId]);
 
   if (!open || !entry) return null;
+
+  const toggleDetail = () => {
+    const next = !detailOpen;
+    setDetailOpen(next);
+    kvSet(DETAIL_PREF_KEY, next).catch(() => {});
+  };
 
   const persist = (next) => {
     const sorted = [...next].sort((a, b) => (a.at || 0) - (b.at || 0));
@@ -236,27 +341,21 @@ export default function WettingForm({ open, onClose, entry, product, onSave, log
         control: control || null, toiletWhat: null, asleep: !!asleep };
     }
     if (editingId) {
+      // Editing keeps the original loggedAt: moving an event's time later on
+      // is exactly what makes that time an estimate.
       persist(list.map((w) => (w.id === editingId ? { ...w, ...fields } : w)));
     } else {
-      persist([...list, { id: uid(), ...fields }]);
+      persist([...list, { id: uid(), loggedAt: Date.now(), ...fields }]);
     }
     resetSubForm();
   };
 
   const editRow = (w) => {
-    setEditingId(w.id);
-    setKind(eventKind(w));
-    setAt(w.at || Date.now());
-    setAmount(w.amount || '');
-    setFeel(w.feel || '');
-    setCore(w.core || '');
-    setTapes(w.tapes || '');
-    setPosture(w.posture || '');
-    setLieSide(w.lieSide || '');
-    setControl(w.control || '');
-    setAsleep(!!w.asleep);
-    setToiletWhat(w.toiletWhat || '');
-    setNote(w.note || '');
+    loadRow(w);
+    // Don't hide detail that's already been filled in.
+    if (w.feel || w.core || w.tapes || w.posture || w.control || w.asleep || w.note) {
+      setDetailOpen(true);
+    }
   };
 
   const removeRow = (id) => {
@@ -264,51 +363,18 @@ export default function WettingForm({ open, onClose, entry, product, onSave, log
     if (editingId === id) resetSubForm();
   };
 
-  const stats = wettingStats({ ...entry, wettings: list });
+  // Live capacity read against this form's working copy of the events.
+  const { stats, status: capStatus, basis } = capacityRead(entry, product, logs, products, list);
   const dur = wearDuration(entry);
-
-  // Live capacity read. Sessions worn with a booster hold more than the bare
-  // diaper, so history is compared booster-to-booster: a boosted ceiling
-  // never inflates a bare wear's basis, and vice versa. Basis ladder, most
-  // to least specific:
-  //   1. this product, same booster state
-  //   2. its variant group (variants share performance stats), same state
-  //   3. same product TYPE across the stash, same state — dry ceiling only,
-  //      so one weak product's leak floor can't cry wolf for everything,
-  //      and a pull-up is never held to a premium brief's number
-  //   4. boosted wear only: the bare diaper's own dry ceiling — a booster
-  //      holds at least what the diaper held alone, so this only ever
-  //      warns early, never late
-  const withBooster = !!entry.booster;
-  const TYPE_PLURAL = { brief: 'briefs', pullup: 'pull-ups', pad: 'pads', booster: 'boosters' };
-  const gKey = product ? groupKeyOf(product) : null;
-  const groupIds = gKey
-    ? products.filter((p) => groupKeyOf(p) === gKey).map((p) => p.id)
-    : [entry.productId];
-
-  const own = capacityProfile(logs, entry.productId, entry.id, { booster: withBooster });
-  const grp = groupCapacityProfile(logs, groupIds, entry.id, { booster: withBooster });
-  const typed = globalCapacity(logs, entry.id, {
-    booster: withBooster, type: product?.type || null, products,
-  });
-  const bareOwn = withBooster
-    ? capacityProfile(logs, entry.productId, entry.id, { booster: false })
-    : null;
-
-  const ladder = [
-    { p: own, label: 'this diaper', boosted: withBooster },
-    { p: grp, label: "this diaper's variants", boosted: withBooster },
-    { p: { dryCeiling: typed.dryCeiling }, label: `similar ${TYPE_PLURAL[product?.type] || 'diapers'}`, boosted: withBooster },
-    ...(withBooster && bareOwn
-      ? [{ p: { dryCeiling: bareOwn.dryCeiling }, label: 'this diaper without a booster', boosted: false }]
-      : []),
-  ];
-  const basis = ladder.find((x) => hasCapacitySignal(x.p)) || null;
-  const capStatus = capacityStatus(stats.load, basis ? basis.p : null, null);
   const isOn = entry.takenOffAt == null;
 
   const isToilet = kind === 'toilet';
   const isBM = kind === 'bm';
+
+  // How many of the optional fields are filled, so a collapsed "More detail"
+  // never hides the fact that something is set.
+  const detailCount = [feel, control, core, posture, tapes, note.trim()].filter(Boolean).length
+    + (asleep ? 1 : 0);
 
   return (
     <Modal
@@ -325,7 +391,9 @@ export default function WettingForm({ open, onClose, entry, product, onSave, log
           </div>
           <div style={{ fontSize: 12, color: 'var(--ink-mute)', marginTop: 3 }}>
             {entry.takenOffAt == null ? 'On now' : 'Previously worn'}
-            {dur != null && ` · worn ${formatDuration(dur)}`}
+            {offIsUnknown(entry)
+              ? ' · take-off not logged'
+              : (dur != null && ` · worn ${formatDuration(dur)}`)}
             {` · ${stats.count} wetting${stats.count !== 1 ? 's' : ''}`}
             {stats.bmCount > 0 && ` · ${stats.bmCount} BM`}
             {stats.toiletCount > 0 && ` · ${stats.toiletCount} toilet`}
@@ -358,7 +426,9 @@ export default function WettingForm({ open, onClose, entry, product, onSave, log
                     <div style={{ flex: 1, minWidth: 0 }}>
                       <div style={{ fontSize: 13 }}>{describeEvent(w)}</div>
                       <div style={{ fontSize: 11, color: 'var(--ink-mute)', marginTop: 1 }}>
-                        {formatTime(w.at)}{w.note ? ` · ${w.note}` : ''}
+                        {eventIsLate(w) ? '~' : ''}{formatTime(w.at)}
+                        {eventIsLate(w) ? ' · entered later' : ''}
+                        {w.note ? ` · ${w.note}` : ''}
                       </div>
                     </div>
                     <button className="btn-icon" onClick={() => editRow(w)} aria-label="Edit event">
@@ -385,14 +455,17 @@ export default function WettingForm({ open, onClose, entry, product, onSave, log
             <OptionGrid options={EVENT_KINDS} value={kind} onPick={(v) => setKind(v || 'wet')} cols={3} />
           </div>
 
-          <div>
-            <label className="label">When</label>
-            <input
-              className="input" type="datetime-local"
-              value={toLocalInputValue(at)}
-              onChange={(e) => setAt(fromLocalInputValue(e.target.value))}
-            />
-          </div>
+          {/* A diaper that's on now gets the quick time choices; an older
+              session only makes sense with the full picker. */}
+          <TimeField
+            key={formKey}
+            label="When"
+            value={at}
+            onChange={setAt}
+            min={entry.putOnAt || null}
+            fresh={isOn && !editingId}
+            relative={isOn}
+          />
 
           {isToilet ? (
             <div>
@@ -403,14 +476,33 @@ export default function WettingForm({ open, onClose, entry, product, onSave, log
               </p>
             </div>
           ) : (
-            <>
-              {!isBM && (
-                <div>
-                  <label className="label">How much?</label>
-                  <OptionGrid options={WETNESS} value={amount} onPick={setAmount} cols={2} />
-                </div>
-              )}
+            !isBM && (
+              <div>
+                <label className="label">How much?</label>
+                <OptionGrid options={WETNESS} value={amount} onPick={setAmount} cols={2} />
+              </div>
+            )
+          )}
 
+          {/* Everything past this point is optional. Collapsed by default so
+              the Add button sits right under the one required answer. */}
+          {!isToilet && (
+            <button
+              type="button"
+              className="detail-toggle"
+              onClick={toggleDetail}
+              aria-expanded={detailOpen}
+            >
+              {detailOpen ? <ChevronDown size={15} /> : <ChevronRight size={15} />}
+              <span>More detail</span>
+              <span style={{ color: 'var(--ink-mute)', fontWeight: 400 }}>
+                optional{!detailOpen && detailCount > 0 ? ` · ${detailCount} set` : ''}
+              </span>
+            </button>
+          )}
+
+          {!isToilet && detailOpen && (
+            <>
               <div>
                 <label className="label">How does it feel now? (optional)</label>
                 <div style={{ display: 'grid', gap: 8 }}>
@@ -466,15 +558,17 @@ export default function WettingForm({ open, onClose, entry, product, onSave, log
             </>
           )}
 
-          <div>
-            <label className="label">Note (optional)</label>
-            <input
-              className="input"
-              placeholder="e.g. after a big drink, woke up wet…"
-              value={note}
-              onChange={(e) => setNote(e.target.value)}
-            />
-          </div>
+          {(isToilet || detailOpen) && (
+            <div>
+              <label className="label">Note (optional)</label>
+              <input
+                className="input"
+                placeholder="e.g. after a big drink, woke up wet…"
+                value={note}
+                onChange={(e) => setNote(e.target.value)}
+              />
+            </div>
+          )}
 
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
             <button

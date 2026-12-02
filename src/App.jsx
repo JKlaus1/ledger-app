@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import {
   Plus, Settings as SettingsIcon, LayoutDashboard,
   Package, ClipboardList, BarChart3, Repeat,
@@ -27,13 +27,15 @@ import ToiletForm from './components/ToiletForm';
 import { DEFAULT_DRINK_PRESETS, normalizeDrinkPresets } from './lib/intake';
 import { CHANGE_OUT_WINDOW_MS } from './lib/session';
 import { runAutoBackup } from './lib/autobackup';
+import { getWettings, wetnessLabel, toiletWhatLabel } from './lib/wetting';
+import { blankEvent, sortEvents } from './lib/catchup';
 
 import {
   getAllProducts, getAllLocations, getAllLogs, getAllThumbs,
   saveProduct, removeProduct, saveLocation, removeLocation,
-  saveLog, removeLog, kvGet,
+  saveLog, removeLog, kvGet, kvSet,
 } from './lib/storage';
-import { stockAt, isWornNow, formatDuration } from './lib/helpers';
+import { uid, stockAt, isWornNow, formatDuration } from './lib/helpers';
 
 export default function App() {
   // Core data
@@ -64,14 +66,22 @@ export default function App() {
   // Wear-session modals
   const [wearFormOpen, setWearFormOpen] = useState(false);
   const [wearDefaultProduct, setWearDefaultProduct] = useState(null);
+  // Put-on time to pre-fill: a change-out hands over the time the old one
+  // came off, so a change made hours ago only needs that time entered once.
+  const [wearDefaultTime, setWearDefaultTime] = useState(null);
   // When the user picks "take off and change into another," this holds the
   // take-off's id so the next put-on can be marked as a direct change-out.
   const [pendingChangeFromId, setPendingChangeFromId] = useState(null);
   const [takeOffEntry, setTakeOffEntry] = useState(null);
   const [takeOffThen, setTakeOffThen] = useState('none');
 
-  // Wetting tracking modal — holds the wear-session log being edited
+  // Wetting tracking modal — holds the wear-session log being edited, and
+  // (when opened via "Add detail" on a one-tap entry) the event to open on.
   const [wettingEntry, setWettingEntry] = useState(null);
+  const [wettingEditId, setWettingEditId] = useState(null);
+
+  // When the "Picking back up" notice was last dismissed (kv: gapAckAt).
+  const [gapAckAt, setGapAckAt] = useState(null);
   const [editWearEntry, setEditWearEntry] = useState(null);
 
   // Note log modal
@@ -113,6 +123,7 @@ export default function App() {
       try { setLastBackupAt(await kvGet('lastBackupAt')); } catch { /* ignore */ }
       try { setLastBackupKind(await kvGet('lastBackupKind')); } catch { /* ignore */ }
       try { setDrinkPresets(normalizeDrinkPresets(await kvGet('drinkSizePresets'))); } catch { /* ignore */ }
+      try { setGapAckAt(await kvGet('gapAckAt')); } catch { /* ignore */ }
     } catch (e) {
       console.error('Load failed', e);
     }
@@ -160,6 +171,167 @@ export default function App() {
   // survives reloads. At most one active session at a time.
   const activeWear = useMemo(() => logs.find(isWornNow) || null, [logs]);
 
+  // === One-tap logging & catch-up ===
+  //
+  // These write without a form, so two can land back to back (two wettings
+  // tapped in quick succession). `logsRef` always holds the newest logs —
+  // refreshed on every render and updated in place by each write — so the
+  // second tap builds on the first instead of on a stale copy.
+  const logsRef = useRef(logs);
+  logsRef.current = logs;
+
+  const saveFailed = (e) => {
+    console.error('Save failed', e);
+    setToastMsg("Couldn't save that — try again");
+  };
+
+  // Change one log in place (state + storage). Returns the updated log, or
+  // null if it no longer exists.
+  const patchLog = (logId, change) => {
+    const target = logsRef.current.find((l) => l.id === logId);
+    if (!target) return null;
+    const updated = change(target);
+    logsRef.current = logsRef.current.map((l) => (l.id === logId ? updated : l));
+    setLogs((prev) => prev.map((l) => (l.id === logId ? updated : l)));
+    saveLog(updated).catch(saveFailed);
+    return updated;
+  };
+
+  const addLog = (entry) => {
+    logsRef.current = [...logsRef.current, entry];
+    setLogs((prev) => [...prev, entry]);
+    saveLog(entry).catch(saveFailed);
+  };
+
+  const dropLog = (id) => {
+    logsRef.current = logsRef.current.filter((l) => l.id !== id);
+    setLogs((prev) => prev.filter((l) => l.id !== id));
+    removeLog(id).catch(saveFailed);
+  };
+
+  // Each one-tap handler returns a descriptor of what it wrote, which the
+  // Today screen uses for its "Add detail · Undo" strip.
+
+  // A wetting on the diaper that's on, stamped now. Amount is the only thing
+  // a wetting has to have; everything else can be added afterwards.
+  const handleQuickWet = (amount) => {
+    if (!activeWear) return null;
+    const now = Date.now();
+    const event = { id: uid(), loggedAt: now, ...blankEvent('wet', now, { amount }) };
+    const updated = patchLog(activeWear.id, (l) => ({
+      ...l, wettings: sortEvents([...getWettings(l), event]),
+    }));
+    if (!updated) return null;
+    setToastMsg('Wetting logged');
+    return {
+      scope: 'wear', logId: updated.id, eventId: event.id,
+      label: `${wetnessLabel(amount)} wetting`, at: now,
+    };
+  };
+
+  // A toilet use, stamped now. With a diaper on it's filed on that wear (it
+  // came off and went back on); otherwise it's a free-standing "no diaper"
+  // entry — the same split the two full forms make.
+  const handleQuickToilet = (what, onWear) => {
+    const now = Date.now();
+    const label = `Toilet · ${(toiletWhatLabel(what) || '').toLowerCase()}`;
+    if (onWear && activeWear) {
+      const event = { id: uid(), loggedAt: now, ...blankEvent('toilet', now, { toiletWhat: what }) };
+      const updated = patchLog(activeWear.id, (l) => ({
+        ...l, wettings: sortEvents([...getWettings(l), event]),
+      }));
+      if (!updated) return null;
+      setToastMsg('Toilet use logged');
+      return { scope: 'wear', logId: updated.id, eventId: event.id, label, at: now };
+    }
+    const entry = {
+      id: uid(), type: 'toilet', timestamp: now, what,
+      context: null, note: null, createdAt: now, updatedAt: now,
+    };
+    addLog(entry);
+    setToastMsg('Toilet use logged');
+    return { scope: 'log', kind: 'toilet', logId: entry.id, label, at: now };
+  };
+
+  // Repeat a drink that's been logged before, stamped now.
+  const handleQuickDrink = (choice) => {
+    if (!choice) return null;
+    const now = Date.now();
+    const entry = {
+      id: uid(), type: 'drink', timestamp: now,
+      kind: choice.kind, size: choice.size, oz: choice.oz ?? null,
+      note: null, createdAt: now, updatedAt: now,
+    };
+    addLog(entry);
+    setToastMsg('Drink logged');
+    return { scope: 'log', kind: 'drink', logId: entry.id, label: choice.label, at: now };
+  };
+
+  const handleUndoQuick = (q) => {
+    if (!q) return;
+    if (q.scope === 'wear') {
+      patchLog(q.logId, (l) => ({
+        ...l, wettings: getWettings(l).filter((w) => w.id !== q.eventId),
+      }));
+    } else {
+      dropLog(q.logId);
+    }
+    setToastMsg('Removed');
+  };
+
+  // Open the matching full form on the entry that was just made.
+  const handleEditQuick = (q) => {
+    if (!q) return;
+    const target = logsRef.current.find((l) => l.id === q.logId);
+    if (!target) return;
+    if (q.scope === 'wear') {
+      setWettingEditId(q.eventId);
+      setWettingEntry(target);
+    } else if (q.kind === 'drink') {
+      setEditingDrink(target);
+      setDrinkFormOpen(true);
+    } else if (q.kind === 'toilet') {
+      setEditingToilet(target);
+      setToiletFormOpen(true);
+    }
+  };
+
+  // "Nothing new" / "Nothing — still dry": a check-in on the diaper that's
+  // on, recording that there was nothing to log as of now.
+  const handleDryCheck = (entry) => {
+    const done = patchLog(entry.id, (l) => ({
+      ...l, checks: [...(Array.isArray(l.checks) ? l.checks : []), Date.now()],
+    }));
+    if (done) setToastMsg(getWettings(done).length > 0 ? 'Noted — nothing new' : 'Noted — still dry');
+  };
+
+  // "Yes, still on": stop asking about this wear for a while.
+  const handleStillOn = (entry) => {
+    const done = patchLog(entry.id, (l) => ({ ...l, confirmedOnAt: Date.now() }));
+    if (done) setToastMsg('Still on — noted');
+  };
+
+  // Close a wear whose take-off was never logged and can't be recalled.
+  // takenOffAt = putOnAt makes it a zero-length wear, so it stops counting as
+  // "on now" without inventing a duration; offUnknown says why.
+  const handleCloseUnknown = (entry) => {
+    const done = patchLog(entry.id, (l) => ({
+      ...l, takenOffAt: l.putOnAt, offUnknown: true, offLoggedAt: Date.now(),
+    }));
+    if (done) setToastMsg('Closed out');
+  };
+
+  const handleAckGap = async () => {
+    const now = Date.now();
+    setGapAckAt(now);
+    try { await kvSet('gapAckAt', now); } catch { /* ignore */ }
+  };
+
+  const openWettingLog = (entry) => {
+    setWettingEditId(null);
+    setWettingEntry(entry);
+  };
+
   // === Wear-session handlers ===
   const handlePutOn = async (entry) => {
     // Auto-link: if there's a recent take-off within the change-out window
@@ -178,7 +350,11 @@ export default function App() {
       const recentTakeOff = [...logs]
         .filter((l) => l.type !== 'move' && l.type !== 'note' && l.takenOffAt && !l.changedToId)
         .sort((a, b) => (b.takenOffAt || 0) - (a.takenOffAt || 0))[0];
-      if (recentTakeOff && toSave.putOnAt - recentTakeOff.takenOffAt <= CHANGE_OUT_WINDOW_MS) {
+      // Only a put-on at or shortly AFTER that take-off is a change-out. A
+      // put-on back-dated to before it (filling in an earlier, missed wear)
+      // is a separate wear and must not be linked.
+      const sinceOff = recentTakeOff ? toSave.putOnAt - recentTakeOff.takenOffAt : null;
+      if (recentTakeOff && sinceOff >= -2 * 60 * 1000 && sinceOff <= CHANGE_OUT_WINDOW_MS) {
         toSave = { ...toSave, changedFromId: recentTakeOff.id };
         const linked = { ...recentTakeOff, changedToId: toSave.id };
         await saveLog(linked);
@@ -200,6 +376,7 @@ export default function App() {
     }
     setWearFormOpen(false);
     setWearDefaultProduct(null);
+    setWearDefaultTime(null);
     setPendingChangeFromId(null);
     setToastMsg(toSave.changedFromId ? 'Changed' : 'Put on');
   };
@@ -213,6 +390,7 @@ export default function App() {
       // Default the new one to the same product for a quick change-out;
       // remember this take-off so the next put-on links back to it.
       setWearDefaultProduct(updatedEntry.productId);
+      setWearDefaultTime(updatedEntry.takenOffAt);
       setPendingChangeFromId(updatedEntry.id);
       setWearFormOpen(true);
     }
@@ -252,6 +430,7 @@ export default function App() {
       return;
     }
     setWearDefaultProduct(productId || null);
+    setWearDefaultTime(null);
     setWearFormOpen(true);
   };
 
@@ -263,12 +442,8 @@ export default function App() {
   // Save/persist the wettings array for a wear-session log. Works for the
   // diaper on now or any previously worn one. Called live as the user
   // adds/edits/removes entries in the WettingForm.
-  const handleSaveWettings = async (logId, wettings) => {
-    const target = logs.find((l) => l.id === logId);
-    if (!target) return;
-    const updated = { ...target, wettings };
-    await saveLog(updated);
-    setLogs((prev) => prev.map((l) => (l.id === logId ? updated : l)));
+  const handleSaveWettings = (logId, wettings) => {
+    patchLog(logId, (l) => ({ ...l, wettings }));
   };
 
   // Save edits to the diaper that's on right now (put-on time, period,
@@ -561,13 +736,24 @@ export default function App() {
           <Dashboard
             products={products} logs={logs} locations={locations} thumbs={thumbs}
             activeWear={activeWear}
+            drinkPresets={drinkPresets}
+            gapAckAt={gapAckAt}
             onAddProduct={() => { setEditingProduct(null); setProductFormOpen(true); }}
             onAddLocation={() => setLocationsOpen(true)}
             onPutOn={openWearForm}
             onChangeOut={(entry) => openTakeOff(entry, 'replace')}
             onTakeOff={(entry) => openTakeOff(entry, 'none')}
             onUndoWear={handleCancelWear}
-            onLogWetting={(entry) => setWettingEntry(entry)}
+            onLogWetting={openWettingLog}
+            onQuickWet={handleQuickWet}
+            onQuickToilet={handleQuickToilet}
+            onQuickDrink={handleQuickDrink}
+            onEditQuick={handleEditQuick}
+            onUndoQuick={handleUndoQuick}
+            onDryCheck={handleDryCheck}
+            onStillOn={handleStillOn}
+            onCloseUnknown={handleCloseUnknown}
+            onAckGap={handleAckGap}
             onEditWear={(entry) => setEditWearEntry(entry)}
             onRestock={(p) => setRestockProduct(p)}
             onMove={openMoveForm}
@@ -599,7 +785,7 @@ export default function App() {
               else { setEditingLog(l); setLogFormOpen(true); }
             }}
             onDelete={(l) => setConfirmDeleteLog(l)}
-            onManageWettings={(l) => setWettingEntry(l)}
+            onManageWettings={openWettingLog}
             onPhotoTap={setPhotoViewerProductId}
           />
         )}
@@ -662,11 +848,15 @@ export default function App() {
 
       <WearForm
         open={wearFormOpen}
-        onClose={() => { setWearFormOpen(false); setWearDefaultProduct(null); setPendingChangeFromId(null); }}
+        onClose={() => {
+          setWearFormOpen(false); setWearDefaultProduct(null);
+          setWearDefaultTime(null); setPendingChangeFromId(null);
+        }}
         onSave={handlePutOn}
         products={products}
         locations={locations}
         defaultProductId={wearDefaultProduct}
+        defaultPutOnAt={wearDefaultTime}
       />
 
       <EditWearForm
@@ -689,12 +879,13 @@ export default function App() {
 
       <WettingForm
         open={!!wettingEntry}
-        onClose={() => setWettingEntry(null)}
+        onClose={() => { setWettingEntry(null); setWettingEditId(null); }}
         entry={wettingEntry ? (logs.find((l) => l.id === wettingEntry.id) || wettingEntry) : null}
         product={wettingEntry ? products.find((p) => p.id === wettingEntry.productId) : null}
         onSave={handleSaveWettings}
         logs={logs}
         products={products}
+        editEventId={wettingEditId}
       />
 
       <NoteForm

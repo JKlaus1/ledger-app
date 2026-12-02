@@ -2,9 +2,8 @@ import React, { useState, useEffect } from 'react';
 import { Sun, Moon, Check } from 'lucide-react';
 import { Modal, ProductThumb } from './Common';
 import { LocationIcon } from './LocationManager';
-import {
-  productDisplayName, toLocalInputValue, fromLocalInputValue,
-} from '../lib/helpers';
+import TimeField from './TimeField';
+import { productDisplayName } from '../lib/helpers';
 import { CONTEXTS } from '../lib/session';
 
 // EditWearForm — adjust the details of the diaper that's ON RIGHT NOW,
@@ -82,14 +81,13 @@ export default function EditWearForm({ open, onClose, onSave, entry, product, lo
           </div>
         </div>
 
-        <div>
-          <label className="label">When did you put it on?</label>
-          <input
-            className="input" type="datetime-local"
-            value={toLocalInputValue(form.putOnAt)}
-            onChange={(e) => update('putOnAt', fromLocalInputValue(e.target.value))}
-          />
-        </div>
+        {/* An existing time: shown pinned (never tracks the clock), with the
+            −/+ buttons for the usual "it was a bit earlier than that" fix. */}
+        <TimeField
+          label="When did you put it on?"
+          value={form.putOnAt}
+          onChange={(t) => update('putOnAt', t)}
+        />
 
         <div>
           <label className="label">Period</label>

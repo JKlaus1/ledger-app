@@ -1,7 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import { Check, Toilet } from 'lucide-react';
 import { Modal } from './Common';
-import { uid, toLocalInputValue, fromLocalInputValue } from '../lib/helpers';
+import TimeField from './TimeField';
+import { uid } from '../lib/helpers';
 import { TOILET_WHAT } from '../lib/wetting';
 import { CONTEXTS } from '../lib/session';
 
@@ -12,7 +13,7 @@ import { CONTEXTS } from '../lib/session';
 export default function ToiletForm({ open, onClose, onSave, initial }) {
   const [what, setWhat] = useState('pee');
   const [whereContext, setWhereContext] = useState('');
-  const [at, setAt] = useState('');
+  const [at, setAt] = useState(Date.now());
   const [note, setNote] = useState('');
 
   useEffect(() => {
@@ -20,18 +21,18 @@ export default function ToiletForm({ open, onClose, onSave, initial }) {
     if (initial) {
       setWhat(initial.what || 'pee');
       setWhereContext(initial.context || '');
-      setAt(toLocalInputValue(initial.timestamp || Date.now()));
+      setAt(initial.timestamp || Date.now());
       setNote(initial.note || '');
     } else {
       setWhat('pee');
       setWhereContext('');
-      setAt(toLocalInputValue(Date.now()));
+      setAt(Date.now());
       setNote('');
     }
   }, [open, initial]);
 
   const submit = () => {
-    const ts = fromLocalInputValue(at) || Date.now();
+    const ts = Number.isFinite(at) ? at : Date.now();
     onSave({
       id: initial?.id || uid(),
       type: 'toilet',
@@ -82,15 +83,7 @@ export default function ToiletForm({ open, onClose, onSave, initial }) {
           </div>
         </div>
 
-        <div>
-          <label className="label">When</label>
-          <input
-            className="input"
-            type="datetime-local"
-            value={at}
-            onChange={(e) => setAt(e.target.value)}
-          />
-        </div>
+        <TimeField label="When" value={at} onChange={setAt} fresh={!initial} />
 
         <div>
           <label className="label">Where were you? (optional)</label>
