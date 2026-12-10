@@ -9,6 +9,7 @@ import {
   CHANGE_REASONS, SKIN_STATES, ACTIVITY_LEVELS, CORE_CONDITIONS, TAPE_STATES,
   LEAK_ESCAPE, LEAK_SEVERITY, CLEANUP_METHODS, WICKING,
 } from '../lib/session';
+import { sessionLeakDetail } from '../lib/wetting';
 
 // TakeOffForm — ends the active wear session. Records take-off time, how it
 // performed, optional take-off detail, and (when it leaked) where/how badly it
@@ -35,8 +36,11 @@ export default function TakeOffForm({
 
   useEffect(() => {
     if (open) {
+      // A leak already logged on an event while it was worn carries over:
+      // the change starts as "Leaked" with that leak's detail filled in.
+      const prior = entry ? sessionLeakDetail(entry) : null;
       setTakenOffAt(Date.now());
-      setPerformance('used');
+      setPerformance(prior ? 'leak' : 'used');
       setActivity('');
       setCore('');
       setWicking('');
@@ -45,13 +49,14 @@ export default function TakeOffForm({
       setSkin('');
       setCream(false);
       setCreamProduct('');
-      setLeakEscape('');
-      setLeakSeverity('');
+      setLeakEscape(prior?.escape || '');
+      setLeakSeverity(prior?.severity || '');
       setCleanup([]);
       setNotes('');
       setThen(defaultThen === 'replace' ? 'replace' : 'none');
     }
-  }, [open, defaultThen]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, defaultThen, entry?.id]);
 
   if (!open || !entry) return null;
 

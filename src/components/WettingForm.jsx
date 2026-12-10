@@ -15,7 +15,9 @@ import {
   kindLabel, controlLabel, toiletWhatLabel,
   capacityProfile, groupCapacityProfile, globalCapacity, capacityStatus, hasCapacitySignal,
 } from '../lib/wetting';
-import { TAPE_STATES, tapeLabel } from '../lib/session';
+import {
+  TAPE_STATES, tapeLabel, LEAK_ESCAPE, LEAK_SEVERITY, leakEscapeLabel, leakSeverityLabel,
+} from '../lib/session';
 import { groupKeyOf } from '../lib/variants';
 import { eventIsLate, offIsUnknown } from '../lib/catchup';
 import { kvGet, kvSet } from '../lib/storage';
@@ -35,12 +37,17 @@ function describeEvent(w) {
   if (w.tapes) bits.push(`tapes ${tapeLabel(w.tapes).toLowerCase()}`);
   if (w.control) bits.push(controlLabel(w.control).toLowerCase());
   if (w.asleep) bits.push('asleep');
+  if (w.leak) {
+    const leakBits = [leakSeverityLabel(w.leakSeverity), leakEscapeLabel(w.leakEscape)]
+      .filter(Boolean).map((x) => x.toLowerCase());
+    bits.push(`leaked${leakBits.length ? ` (${leakBits.join(', ')})` : ''}`);
+  }
   return head + (bits.length ? ` · ${bits.join(' · ')}` : '');
 }
 
 // WettingSummary — compact, reusable read-out of a wear session's events.
 export function WettingSummary({ log, compact = false, style = {} }) {
-  const { count, peakFeel, byAmount, bmCount, toiletCount } = wettingStats(log);
+  const { count, peakFeel, byAmount, bmCount, toiletCount, leakCount } = wettingStats(log);
   const extras = [];
   if (bmCount > 0) extras.push(`${bmCount} BM`);
   if (toiletCount > 0) extras.push(`${toiletCount} toilet`);
@@ -73,6 +80,9 @@ export function WettingSummary({ log, compact = false, style = {} }) {
         {extras.length > 0 && (
           <span style={{ color: 'var(--ink-mute)' }}>· {extras.join(' · ')}</span>
         )}
+        {leakCount > 0 && (
+          <span style={{ color: 'var(--danger)' }}>· leaked{leakCount > 1 ? ` ${leakCount}×` : ''} while worn</span>
+        )}
       </span>
     );
   }
@@ -93,6 +103,11 @@ export function WettingSummary({ log, compact = false, style = {} }) {
       )}
       {extras.length > 0 && (
         <span style={{ fontSize: 12, color: 'var(--ink-mute)' }}>· {extras.join(' · ')}</span>
+      )}
+      {leakCount > 0 && (
+        <span style={{ fontSize: 12, color: 'var(--danger)' }}>
+          · leaked{leakCount > 1 ? ` ${leakCount}×` : ''} while worn
+        </span>
       )}
     </div>
   );
@@ -246,6 +261,10 @@ export default function WettingForm({
   const [asleep, setAsleep] = useState(false);
   const [toiletWhat, setToiletWhat] = useState('');
   const [note, setNote] = useState('');
+  // Leaked at the moment of this event (e.g. couldn't change right away).
+  const [leak, setLeak] = useState(false);
+  const [leakEscape, setLeakEscape] = useState('');
+  const [leakSeverity, setLeakSeverity] = useState('');
 
   const defaultAt = () => {
     if (!entry) return Date.now();
@@ -266,6 +285,9 @@ export default function WettingForm({
     setAsleep(false);
     setToiletWhat('');
     setNote('');
+    setLeak(false);
+    setLeakEscape('');
+    setLeakSeverity('');
     setFormKey((k) => k + 1);
   };
 
@@ -283,6 +305,9 @@ export default function WettingForm({
     setAsleep(!!w.asleep);
     setToiletWhat(w.toiletWhat || '');
     setNote(w.note || '');
+    setLeak(w.leak === true);
+    setLeakEscape(w.leakEscape || '');
+    setLeakSeverity(w.leakSeverity || '');
     setFormKey((k) => k + 1);
   };
 
@@ -332,13 +357,17 @@ export default function WettingForm({
     let fields;
     if (kind === 'toilet') {
       fields = { ...base, toiletWhat: toiletWhat || null,
-        amount: null, feel: null, core: null, tapes: null, posture: null, lieSide: null, control: null, asleep: false };
+        amount: null, feel: null, core: null, tapes: null, posture: null, lieSide: null, control: null, asleep: false,
+        leak: false, leakEscape: null, leakSeverity: null };
     } else {
       fields = { ...base,
         amount: kind === 'wet' ? amount : null,
         feel: feel || null, core: core || null, tapes: tapes || null,
         posture: posture || null, lieSide: posture === 'lying' ? (lieSide || null) : null,
-        control: control || null, toiletWhat: null, asleep: !!asleep };
+        control: control || null, toiletWhat: null, asleep: !!asleep,
+        leak: !!leak,
+        leakEscape: leak ? (leakEscape || null) : null,
+        leakSeverity: leak ? (leakSeverity || null) : null };
     }
     if (editingId) {
       // Editing keeps the original loggedAt: moving an event's time later on
@@ -397,6 +426,11 @@ export default function WettingForm({
             {` · ${stats.count} wetting${stats.count !== 1 ? 's' : ''}`}
             {stats.bmCount > 0 && ` · ${stats.bmCount} BM`}
             {stats.toiletCount > 0 && ` · ${stats.toiletCount} toilet`}
+            {stats.leakCount > 0 && (
+              <span style={{ color: 'var(--danger)' }}>
+                {` · leaked${stats.leakCount > 1 ? ` ${stats.leakCount}×` : ''}`}
+              </span>
+            )}
           </div>
           <CapacityMeter
             load={stats.load}
@@ -415,7 +449,7 @@ export default function WettingForm({
               {list.map((w) => {
                 const k = eventKind(w);
                 const Icon = k === 'toilet' ? Toilet : Droplet;
-                const tint = k === 'toilet' ? 'var(--primary)' : 'var(--accent)';
+                const tint = k === 'toilet' ? 'var(--primary)' : (w.leak ? 'var(--danger)' : 'var(--accent)');
                 return (
                   <div
                     key={w.id}
@@ -482,6 +516,35 @@ export default function WettingForm({
                 <OptionGrid options={WETNESS} value={amount} onPick={setAmount} cols={2} />
               </div>
             )
+          )}
+
+          {/* Leaked right then? Kept outside "More detail" so a leak you
+              can't change for yet is one tap to record. */}
+          {!isToilet && (
+            <div>
+              <label className="label">Any leaking?</label>
+              <button
+                type="button"
+                className={`check-row ${leak ? 'active' : ''}`}
+                onClick={() => setLeak(!leak)}
+                style={leak ? { borderColor: 'var(--danger)', color: 'var(--danger)' } : undefined}
+              >
+                <span style={{ flex: 1 }}>{leak ? 'Yes — it leaked' : 'No leak'}</span>
+                {leak && <Check size={14} />}
+              </button>
+              {leak && (
+                <div style={{ display: 'grid', gap: 12, marginTop: 12 }}>
+                  <div>
+                    <label className="label">Where did it leak? (optional)</label>
+                    <OptionGrid options={LEAK_ESCAPE} value={leakEscape} onPick={setLeakEscape} cols={2} />
+                  </div>
+                  <div>
+                    <label className="label">How bad? (optional)</label>
+                    <OptionGrid options={LEAK_SEVERITY} value={leakSeverity} onPick={setLeakSeverity} cols={2} />
+                  </div>
+                </div>
+              )}
+            </div>
           )}
 
           {/* Everything past this point is optional. Collapsed by default so

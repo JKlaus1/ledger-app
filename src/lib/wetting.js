@@ -13,6 +13,10 @@
 //          (when it happened). Older entries have none. See lib/catchup.js.
 //   control — for wet/bm: 'voluntary' · 'couldnt_hold' · 'accident'.
 //   toiletWhat — for toilet: 'pee' · 'bm' · 'both'.
+//   leak — for wet/bm: true when it leaked at that moment (e.g. a small leak
+//          you couldn't change for). leakEscape / leakSeverity use the same
+//          values as the take-off leak detail (LEAK_ESCAPE / LEAK_SEVERITY in
+//          lib/session.js). Older entries have none and count as no leak.
 //
 // Because it rides along on the existing log records, it needs no new
 // IndexedDB store and is automatically included in backup export/import.
@@ -103,6 +107,42 @@ export const toiletWhatLabel = (v) => TOILET_WHAT.find((t) => t.value === v)?.la
 // session. Both are counted together in insights.
 export const isToiletLog = (l) => !!l && l.type === 'toilet';
 
+// Did this event leak at the time it happened? Only wettings/BMs can.
+export const eventLeaked = (e) => !!e && eventKind(e) !== 'toilet' && e.leak === true;
+
+// Leak severity ranks (mirrors LEAK_SEVERITY order in lib/session.js).
+const SEVERITY_ORDER = { spot: 1, clothes: 2, soaked: 3, surface: 4 };
+
+// Did a wear session leak at all — either marked at take-off, or on any event
+// while it was worn. Use this everywhere leak rates/counts are computed.
+export const sessionLeaked = (l) =>
+  !!l && (l.performance === 'leak' || getWettings(l).some(eventLeaked));
+
+// Does a session carry an outcome worth counting toward a leak rate? A
+// finished session with a performance rating does, and so does one still on
+// that has already leaked (it can't become leak-free later).
+export const sessionHasOutcome = (l) => !!l && (!!l.performance || sessionLeaked(l));
+
+// Leak detail for a session: what was recorded at take-off wins, otherwise
+// the worst event-time leak fills in (so one leak is never counted twice).
+export const sessionLeakDetail = (l) => {
+  if (!sessionLeaked(l)) return null;
+  let escape = l.leakEscape || null;
+  let severity = l.leakSeverity || null;
+  if (!escape || !severity) {
+    const ev = getWettings(l).filter(eventLeaked);
+    const worst = ev.reduce((best, e) =>
+      ((SEVERITY_ORDER[e.leakSeverity] || 0) >= (SEVERITY_ORDER[best?.leakSeverity] || 0) ? e : best), null);
+    if (!severity && worst?.leakSeverity) severity = worst.leakSeverity;
+    if (!escape) {
+      const esc = [...new Set(ev.map((e) => e.leakEscape).filter(Boolean))];
+      if (esc.length === 1) escape = esc[0];
+      else if (esc.length > 1) escape = 'multiple';
+    }
+  }
+  return { escape, severity };
+};
+
 // Always returns a time-sorted array, tolerant of older logs with no field.
 export const getWettings = (log) => {
   if (!log || !Array.isArray(log.wettings)) return [];
@@ -132,9 +172,19 @@ export const wettingStats = (log) => {
   const accidents = all.filter(
     (e) => (eventKind(e) === 'wet' || eventKind(e) === 'bm') && e.control === 'accident'
   ).length;
+  // Event-time leaks, and the running load when the first one happened —
+  // a sharper "it gave out here" number than the load at take-off.
+  const leakCount = all.filter(eventLeaked).length;
+  let leakLoad = null;
+  let running = 0;
+  for (const e of all) {
+    if (eventIsWet(e)) running += wetnessMeta(e.amount)?.weight || 0;
+    if (eventLeaked(e)) { leakLoad = running; break; }
+  }
   return {
     count: wets.length, load, lastFeel, peakFeel, byAmount, list: all,
     wetCount: wets.length, bmCount, toiletCount, eventCount: all.length, accidents,
+    leakCount, leakLoad,
   };
 };
 
@@ -153,8 +203,6 @@ export const wettingStats = (log) => {
 //   type (brief/pullup/pad), so a pull-up is never compared against what a
 //   premium overnight brief once held. Pass { type, products } to scope.
 
-const sessionLoad = (log) => wettingStats(log).load;
-
 // Does a profile carry any usable signal at all?
 export const hasCapacitySignal = (o) =>
   !!(o && (o.leakFloor != null || o.dryCeiling != null));
@@ -169,10 +217,13 @@ const profileOf = (sessions) => {
   let dryN = 0;
   let leakN = 0;
   sessions.forEach((l) => {
-    const load = sessionLoad(l);
-    if (l.performance === 'leak') {
+    const st = wettingStats(l);
+    const load = st.load;
+    if (sessionLeaked(l)) {
+      // Leaked mid-wear: the load when it first leaked is the real limit.
+      const at = st.leakLoad != null && st.leakLoad > 0 ? st.leakLoad : load;
       leakN += 1;
-      if (leakFloor == null || load < leakFloor) leakFloor = load;
+      if (leakFloor == null || at < leakFloor) leakFloor = at;
     } else {
       dryN += 1;
       if (dryCeiling == null || load > dryCeiling) dryCeiling = load;

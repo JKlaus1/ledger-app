@@ -12,6 +12,7 @@ import {
 import {
   WETNESS, getWettings, wettingStats, wetnessLabel, globalCapacity,
   eventKind, CONTROL_LEVELS, controlLabel,
+  sessionLeaked, sessionHasOutcome, sessionLeakDetail,
 } from '../lib/wetting';
 import {
   CHANGE_REASONS, contextLabel, unitCost, fmtMoney,
@@ -116,11 +117,14 @@ export default function Insights({ products, logs, locations, thumbs, daysRemain
         m.set(l.productId, { leakLoads: [], heldLoads: [], bLeakLoads: [], bHeldLoads: [] });
       }
       const e = m.get(l.productId);
+      // A leak logged mid-wear pins the load where it actually gave out.
+      const leaked = sessionLeaked(l);
+      const leakAt = st.leakLoad != null && st.leakLoad > 0 ? st.leakLoad : st.load;
       if (l.booster) {
-        if (l.performance === 'leak') e.bLeakLoads.push(st.load);
+        if (leaked) e.bLeakLoads.push(leakAt);
         else e.bHeldLoads.push(st.load);
-      } else if (l.performance === 'leak') {
-        e.leakLoads.push(st.load);
+      } else if (leaked) {
+        e.leakLoads.push(leakAt);
       } else {
         e.heldLoads.push(st.load); // dry / used = held without leaking
       }
@@ -183,8 +187,8 @@ export default function Insights({ products, logs, locations, thumbs, daysRemain
     const sessions = usageLogs.filter((l) => l.putOnAt);
     const grp = (withB) => {
       const s = sessions.filter((l) => !!l.booster === withB);
-      const perf = s.filter((l) => l.performance);
-      const leaks = perf.filter((l) => l.performance === 'leak').length;
+      const perf = s.filter(sessionHasOutcome);
+      const leaks = perf.filter(sessionLeaked).length;
       const loads = s.map((l) => wettingStats(l).load).filter((x) => x > 0);
       return {
         n: s.length,
@@ -230,17 +234,22 @@ export default function Insights({ products, logs, locations, thumbs, daysRemain
       any: toilet > 0 || bm > 0 || controlTotal > 0 };
   }, [usageLogs]);
 
-  // Leak detail — where leaks escaped and how bad, among sessions marked leak.
+  // Leak detail — where leaks escaped and how bad, among sessions that leaked
+  // (marked at take-off or on an event while worn). One count per diaper:
+  // take-off detail wins, else the worst event-time leak fills in.
   const leakDetailAgg = useMemo(() => {
-    const leaks = usageLogs.filter((l) => l.putOnAt && l.performance === 'leak');
+    const leaks = usageLogs.filter((l) => l.putOnAt && sessionLeaked(l));
     const escape = {}; const severity = {};
+    let detailed = 0;
     leaks.forEach((l) => {
-      if (l.leakEscape) escape[l.leakEscape] = (escape[l.leakEscape] || 0) + 1;
-      if (l.leakSeverity) severity[l.leakSeverity] = (severity[l.leakSeverity] || 0) + 1;
+      const d = sessionLeakDetail(l);
+      if (d?.escape) escape[d.escape] = (escape[d.escape] || 0) + 1;
+      if (d?.severity) severity[d.severity] = (severity[d.severity] || 0) + 1;
+      if (d?.escape || d?.severity) detailed += 1;
     });
     return {
       leakCount: leaks.length,
-      detailed: leaks.filter((l) => l.leakEscape || l.leakSeverity).length,
+      detailed,
       escapeRows: LEAK_ESCAPE.map((e) => ({ ...e, count: escape[e.value] || 0 })).filter((r) => r.count > 0),
       severityRows: LEAK_SEVERITY.map((x) => ({ ...x, count: severity[x.value] || 0 })).filter((r) => r.count > 0),
     };
@@ -303,7 +312,7 @@ export default function Insights({ products, logs, locations, thumbs, daysRemain
       if (!m.has(l.context)) m.set(l.context, { count: 0, perf: 0, leaks: 0 });
       const e = m.get(l.context);
       e.count += 1;
-      if (l.performance) { e.perf += 1; if (l.performance === 'leak') e.leaks += 1; }
+      if (sessionHasOutcome(l)) { e.perf += 1; if (sessionLeaked(l)) e.leaks += 1; }
     });
     return [...m.entries()]
       .map(([value, e]) => ({ value, label: contextLabel(value) || value, ...e }))
@@ -351,8 +360,8 @@ export default function Insights({ products, logs, locations, thumbs, daysRemain
       if (!m.has(l.productId)) m.set(l.productId, { total: 0, leaks: 0, dry: 0 });
       const e = m.get(l.productId);
       e.total += 1;
-      if (l.performance === 'leak') e.leaks += 1;
-      if (l.performance === 'dry') e.dry += 1;
+      if (sessionLeaked(l)) e.leaks += 1;
+      else if (l.performance === 'dry') e.dry += 1;
     });
     return [...m.entries()]
       .map(([id, e]) => ({ product: products.find((p) => p.id === id), ...e }))
@@ -395,8 +404,8 @@ export default function Insights({ products, logs, locations, thumbs, daysRemain
       const uses = usageLogs.filter((l) => l.productId === p.id).length;
       const spent = uses * uc;
       totalSpent += spent;
-      const perf = usageLogs.filter((l) => l.productId === p.id && l.performance);
-      const leaks = perf.filter((l) => l.performance === 'leak').length;
+      const perf = usageLogs.filter((l) => l.productId === p.id && sessionHasOutcome(l));
+      const leaks = perf.filter(sessionLeaked).length;
       const leakRate = perf.length ? leaks / perf.length : null;
       const perGood = leakRate != null && leakRate < 1 ? uc / (1 - leakRate) : uc;
       rows.push({ product: p, unit: uc, uses, spent, leakRate, perGood });

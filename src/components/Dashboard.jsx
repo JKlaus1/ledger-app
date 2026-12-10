@@ -14,7 +14,7 @@ import {
 } from '../lib/helpers';
 import { groupProducts, groupKeyOf } from '../lib/variants';
 import { isWearLog } from '../lib/session';
-import { getWettings, isToiletLog, toiletWhatLabel } from '../lib/wetting';
+import { getWettings, isToiletLog, toiletWhatLabel, sessionLeaked } from '../lib/wetting';
 import { isDrink, drinkKindLabel, drinkSizeLabel } from '../lib/intake';
 import {
   catchUpState, quickDrinks, lastCheck,
@@ -659,8 +659,8 @@ export default function Dashboard({
                       )}
                     </div>
                   </div>
-                  {!isMove && l.performance === 'leak' && <Pill variant="danger">Leaked</Pill>}
-                  {!isMove && l.performance === 'dry' && <Pill variant="primary">Dry</Pill>}
+                  {!isMove && sessionLeaked(l) && <Pill variant="danger">Leaked</Pill>}
+                  {!isMove && !sessionLeaked(l) && l.performance === 'dry' && <Pill variant="primary">Dry</Pill>}
                 </div>
               );
             })}
